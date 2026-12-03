@@ -58,9 +58,24 @@ function clearSessionCookie(res) {
   res.setHeader('Set-Cookie', `${COOKIE}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0`);
 }
 
+/**
+ * Токенът на сесията идва от бисквитката (основен начин) или от
+ * `Authorization: Bearer <token>`. Вторият начин е нужен, когато страницата е
+ * отворена във вграден преглед, който блокира бисквитки.
+ */
+function bearerToken(req) {
+  const header = String((req.headers && req.headers.authorization) || '');
+  const m = /^Bearer\s+([a-f0-9]{64})$/i.exec(header.trim());
+  return m ? m[1] : null;
+}
+
+function sessionToken(req) {
+  return parseCookies(req.headers.cookie)[COOKIE] || bearerToken(req);
+}
+
 function loadUser(req, res, next) {
   req.user = null;
-  const token = parseCookies(req.headers.cookie)[COOKIE];
+  const token = sessionToken(req);
   if (!token) return next();
   const row = db
     .prepare(
@@ -138,11 +153,11 @@ function login(req, res) {
   db.prepare('INSERT INTO audit_log (user_id, username, action, entity, entity_id, details) VALUES (?,?,?,?,?,?)').run(
     user.id, user.username, 'login', 'users', String(user.id), JSON.stringify({ ip })
   );
-  res.json({ user: publicUser(user) });
+  res.json({ user: publicUser(user), token });
 }
 
 function logout(req, res) {
-  const token = parseCookies(req.headers.cookie)[COOKIE];
+  const token = sessionToken(req);
   if (token) db.prepare('DELETE FROM sessions WHERE token = ?').run(token);
   clearSessionCookie(res);
   res.json({ ok: true });
@@ -169,6 +184,7 @@ module.exports = {
   hashPassword,
   verifyPassword,
   loadUser,
+  sessionToken,
   requireAuth,
   requirePermission,
   requireRole,

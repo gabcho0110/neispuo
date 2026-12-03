@@ -1,12 +1,56 @@
 // Общи помощни функции за интерфейса.
 
+// --- сесия -----------------------------------------------------------------
+// Основният механизъм е HttpOnly бисквитка. Токенът се пази и в localStorage,
+// за да работи входът и когато страницата е отворена във вграден преглед, който
+// блокира бисквитки (тогава заявките носят Authorization: Bearer).
+const TOKEN_KEY = 'neispuo_token';
+
+export function getToken() {
+  try {
+    return localStorage.getItem(TOKEN_KEY) || '';
+  } catch (e) {
+    return '';
+  }
+}
+
+export function setToken(token) {
+  try {
+    if (token) localStorage.setItem(TOKEN_KEY, token);
+    else localStorage.removeItem(TOKEN_KEY);
+  } catch (e) {
+    /* режим без хранилище – остава само бисквитката */
+  }
+}
+
+// --- код за достъп до споделена инстанция ----------------------------------
+// При публикувано копие адресът съдържа ?sharecode=…; предава се и към API
+// заявките, за да не зависи достъпът от бисквитки на проксито.
+function shareCode() {
+  try {
+    return new URLSearchParams(window.location.search).get('sharecode') || '';
+  } catch (e) {
+    return '';
+  }
+}
+
+export function apiUrl(path) {
+  let url = `/api${path}`;
+  const code = shareCode();
+  if (code) url += (url.includes('?') ? '&' : '?') + 'sharecode=' + encodeURIComponent(code);
+  return url;
+}
+
 export async function api(path, options = {}) {
   const opts = { credentials: 'same-origin', headers: {}, ...options };
   if (opts.body && typeof opts.body !== 'string') {
     opts.headers['Content-Type'] = 'application/json';
     opts.body = JSON.stringify(opts.body);
   }
-  const res = await fetch(`/api${path}`, opts);
+  const token = getToken();
+  if (token && !opts.headers.Authorization) opts.headers.Authorization = `Bearer ${token}`;
+
+  const res = await fetch(apiUrl(path), opts);
   const ct = res.headers.get('content-type') || '';
   if (!res.ok) {
     let msg = `Грешка ${res.status}`;
@@ -15,8 +59,8 @@ export async function api(path, options = {}) {
       msg = data.error || msg;
     } else if (res.status === 404) {
       msg =
-        'API не е достъпно на този адрес. Отворете системата през http://localhost:3000 (след „npm start“), ' +
-        'а не като файл или статичен преглед.';
+        'Адресът на системата не е пълен. Отворете целия адрес, включително кода за достъп ' +
+        '(частта след „?sharecode=“).';
     }
     const err = new Error(msg);
     err.status = res.status;

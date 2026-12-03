@@ -1,4 +1,4 @@
-import { api, $, esc, icon, initials, toast } from './core.js';
+import { api, $, esc, icon, initials, toast, setToken } from './core.js';
 import { renderResource, renderStudent } from './views/crud.js';
 import { renderDashboard, renderControl, renderInstitution, renderYear } from './views/dashboard.js';
 import { renderJournal } from './views/journal.js';
@@ -46,8 +46,8 @@ const can = (perm) => state.user && (state.user.permissions.includes(perm) || st
 
 // ------------------------------------------------------------------ вход
 const API_HINT =
-  'Приложението е отворено без сървър (статичен файл или преглед), затова /api не отговаря. ' +
-  'Стартирайте „npm start“ в папката на проекта и отворете http://localhost:3000.';
+  'Връзката със сървъра на системата не е установена. Отворете адреса в нов раздел на браузъра – ' +
+  'при споделен линк е нужен целият адрес, включително кодът след „?sharecode=“.';
 
 let loginWired = false;
 
@@ -76,7 +76,12 @@ function showLogin(reason) {
     btn.disabled = true;
     btn.textContent = 'Влизане…';
     try {
-      await api('/auth/login', { method: 'POST', body: { username: fd.get('username'), password: fd.get('password') } });
+      const res = await api('/auth/login', {
+        method: 'POST',
+        body: { username: fd.get('username'), password: fd.get('password') },
+      });
+      // токенът се пази и в localStorage – работи и когато прегледът блокира бисквитки
+      if (res && res.token) setToken(res.token);
       await boot(true);
     } catch (err) {
       if (err.apiMissing || err.status === 404) {
@@ -159,7 +164,12 @@ function renderTopbar(crumb = '') {
     <button class="btn btn-ghost btn-sm" id="logout" title="Изход">${icon('logout')}</button>`;
 
   $('#logout').addEventListener('click', async () => {
-    await api('/auth/logout', { method: 'POST' });
+    try {
+      await api('/auth/logout', { method: 'POST' });
+    } catch (e) {
+      /* сесията може вече да е изтекла */
+    }
+    setToken('');
     location.hash = '';
     location.reload();
   });
@@ -259,6 +269,8 @@ window.addEventListener('hashchange', () => {
   try {
     await boot();
   } catch (e) {
+    // изтекла или невалидна сесия – изчиства се запазеният токен
+    if (e && e.status === 401) setToken('');
     showLogin(e && (e.apiMissing || e.status === 404) ? API_HINT : null);
   }
 })();
