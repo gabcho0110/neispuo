@@ -11,7 +11,6 @@
 > разрешение. Вижте [docs/COMPLIANCE.md](docs/COMPLIANCE.md).
 
 [![Open in GitHub Codespaces](https://github.com/codespaces/badge.svg)](https://codespaces.new/gabcho0110/neispuo)
-[![CI](https://github.com/gabcho0110/neispuo/actions/workflows/ci.yml/badge.svg)](https://github.com/gabcho0110/neispuo/actions/workflows/ci.yml)
 
 ---
 
