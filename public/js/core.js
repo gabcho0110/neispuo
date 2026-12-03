@@ -36,8 +36,12 @@ function shareCode() {
 
 export function apiUrl(path) {
   let url = `/api${path}`;
+  const params = [];
   const code = shareCode();
-  if (code) url += (url.includes('?') ? '&' : '?') + 'sharecode=' + encodeURIComponent(code);
+  if (code) params.push('sharecode=' + encodeURIComponent(code));
+  const token = getToken();
+  if (token) params.push('token=' + encodeURIComponent(token));
+  if (params.length) url += (url.includes('?') ? '&' : '?') + params.join('&');
   return url;
 }
 
@@ -48,7 +52,11 @@ export async function api(path, options = {}) {
     opts.body = JSON.stringify(opts.body);
   }
   const token = getToken();
-  if (token && !opts.headers.Authorization) opts.headers.Authorization = `Bearer ${token}`;
+  if (token) {
+    // три начина едновременно: бисквитка (автоматично), заглавки и адрес
+    if (!opts.headers.Authorization) opts.headers.Authorization = `Bearer ${token}`;
+    if (!opts.headers['X-Session-Token']) opts.headers['X-Session-Token'] = token;
+  }
 
   const res = await fetch(apiUrl(path), opts);
   const ct = res.headers.get('content-type') || '';

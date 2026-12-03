@@ -59,18 +59,35 @@ function clearSessionCookie(res) {
 }
 
 /**
- * Токенът на сесията идва от бисквитката (основен начин) или от
- * `Authorization: Bearer <token>`. Вторият начин е нужен, когато страницата е
- * отворена във вграден преглед, който блокира бисквитки.
+ * Токенът на сесията идва от:
+ *   1. бисквитката `neispuo_sid` – основен начин;
+ *   2. `Authorization: Bearer <token>`;
+ *   3. заглавка `X-Session-Token`;
+ *   4. параметър `?token=` в адреса.
+ *
+ * Точки 2–4 са нужни, когато страницата е отворена във вграден преглед, който
+ * блокира бисквитки, или когато междинен прокси премахва заглавката Authorization.
  */
+function looksLikeToken(v) {
+  return typeof v === 'string' && /^[a-f0-9]{64}$/i.test(v);
+}
+
 function bearerToken(req) {
   const header = String((req.headers && req.headers.authorization) || '');
-  const m = /^Bearer\s+([a-f0-9]{64})$/i.exec(header.trim());
-  return m ? m[1] : null;
+  const m = /^Bearer\s+(.+)$/i.exec(header.trim());
+  return m && looksLikeToken(m[1].trim()) ? m[1].trim() : null;
 }
 
 function sessionToken(req) {
-  return parseCookies(req.headers.cookie)[COOKIE] || bearerToken(req);
+  const fromCookie = parseCookies(req.headers.cookie)[COOKIE];
+  if (fromCookie) return fromCookie;
+  const fromBearer = bearerToken(req);
+  if (fromBearer) return fromBearer;
+  const fromHeader = req.headers && req.headers['x-session-token'];
+  if (looksLikeToken(fromHeader)) return fromHeader;
+  const fromQuery = req.query && req.query.token;
+  if (looksLikeToken(fromQuery)) return fromQuery;
+  return null;
 }
 
 function loadUser(req, res, next) {
