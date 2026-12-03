@@ -134,16 +134,26 @@ function nextDocumentNumber(registerId, dateStr) {
 const hooks = {
   users: {
     beforeCreate(data, req) {
-      const password = req.body.password || 'Neispuo2026!';
+      const password = String((req.body || {}).password || '');
+      if (password.length < 8) {
+        throw new Error('Паролата е задължителна и трябва да е поне 8 символа.');
+      }
       data.password_hash = require('./auth').hashPassword(password);
       delete data.password;
       if (data.role && !ROLES[data.role]) throw new Error('Невалидна роля.');
+      if (data.active === undefined || data.active === null) data.active = 1;
     },
-    beforeUpdate(data, req) {
+    beforeUpdate(data, req, before) {
       if (req.body.password) {
+        if (String(req.body.password).length < 8) {
+          throw new Error('Паролата трябва да е поне 8 символа.');
+        }
         data.password_hash = require('./auth').hashPassword(req.body.password);
       }
       delete data.password;
+      if (data.active === 0 && String(before.id) === String(req.user.id)) {
+        throw new Error('Не можете да деактивирате собствения си профил.');
+      }
     },
     afterWrite(row, req, action) {
       if (action === 'update' && row.active === 0) {
@@ -302,6 +312,7 @@ router.get('/meta', (req, res) => {
       fields: (r.fields || []).map((fld) => ({
         key: fld.key, label: fld.label, type: fld.type || 'text', required: !!fld.required,
         options: fld.options, ref: fld.ref, help: fld.help, span: fld.span, virtual: fld.virtual,
+        default: fld.default,
       })),
       filters: r.filters || [],
       canWrite: can(user.role, key, 'write') && !r.readOnly,

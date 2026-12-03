@@ -68,7 +68,7 @@ export async function openForm(resource, row = null, state) {
   await Promise.all(refFields.map(async (f) => { refData[f.key] = await refOptions(f.ref); }));
 
   const body = `<form class="form-grid" onsubmit="return false">
-    ${fields.map((f) => fieldHtml(f, row ? row[f.key] : '', refData[f.key])).join('')}
+    ${fields.map((f) => fieldHtml(f, row ? row[f.key] : (f.default ? 1 : ''), refData[f.key])).join('')}
   </form>`;
 
   modal({

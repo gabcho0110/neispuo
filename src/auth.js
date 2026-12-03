@@ -91,6 +91,8 @@ const PERMISSIONS = require('./meta').PERMISSIONS;
 
 function can(role, resource, action = 'read') {
   if (!role) return false;
+  // системният администратор е технически суперпотребител – пълен достъп
+  if (role === 'sysadmin') return true;
   const rule = PERMISSIONS[resource];
   if (!rule) return role === 'director' || role === 'sysadmin';
   const list = action === 'write' ? rule.write : rule.read;

@@ -11,7 +11,9 @@
     "start": "node server.js",
     "dev": "node --watch server.js",
     "seed": "node src/seed.js",
-    "reset": "node src/seed.js --reset"
+    "reset": "node src/seed.js --reset",
+    "seed:demo": "node src/seed-demo.js --reset",
+    "reset:demo": "node src/seed-demo.js --reset"
   },
   "dependencies": {
     "better-sqlite3": "^11.10.0",
