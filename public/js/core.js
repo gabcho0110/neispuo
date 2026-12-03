@@ -1,5 +1,14 @@
 // Общи помощни функции за интерфейса.
 
+const CFG = (typeof window !== 'undefined' && window.NEISPUO_CONFIG) || {};
+const API_BASE = String(CFG.apiBase || '').replace(/\/+$/, '');
+const FALLBACK_CODE = CFG.shareCode || '';
+
+// Адресът на сървъра се определя при първата успешна заявка: първо се пробва
+// същият адрес (нормална работа), а при неуспех – публичният адрес от config.js.
+// Така интерфейсът работи и когато е отворен във вграден преглед или от копие.
+let resolvedBase = null;
+
 // --- сесия -----------------------------------------------------------------
 // Основният механизъм е HttpOnly бисквитка. Токенът се пази и в localStorage,
 // за да работи входът и когато страницата е отворена във вграден преглед, който
@@ -28,10 +37,12 @@ export function setToken(token) {
 // заявките, за да не зависи достъпът от бисквитки на проксито.
 function shareCode() {
   try {
-    return new URLSearchParams(window.location.search).get('sharecode') || '';
+    const fromUrl = new URLSearchParams(window.location.search).get('sharecode');
+    if (fromUrl) return fromUrl;
   } catch (e) {
-    return '';
+    /* игнорира се */
   }
+  return FALLBACK_CODE;
 }
 
 export function apiUrl(path) {
@@ -43,6 +54,44 @@ export function apiUrl(path) {
   if (token) params.push('token=' + encodeURIComponent(token));
   if (params.length) url += (url.includes('?') ? '&' : '?') + params.join('&');
   return url;
+}
+
+function fullUrl(path) {
+  const base = resolvedBase === null ? '' : resolvedBase;
+  return base + apiUrl(path);
+}
+
+async function request(path, opts) {
+  let res;
+  let error = null;
+  try {
+    res = await fetch(fullUrl(path), opts);
+  } catch (e) {
+    error = e;
+  }
+  if (res) {
+    const ct = res.headers.get('content-type') || '';
+    // отговор, който не е JSON, означава че заявката не е стигнала до API-то
+    if (ct.includes('application/json')) {
+      resolvedBase = resolvedBase === null ? '' : resolvedBase;
+      return res;
+    }
+    if (resolvedBase === null && API_BASE) {
+      // страницата е от друг адрес – пробва се публичният адрес
+      resolvedBase = API_BASE;
+      return fetch(fullUrl(path), opts);
+    }
+    return res;
+  }
+  if (API_BASE) {
+    resolvedBase = API_BASE;
+    try {
+      return await fetch(fullUrl(path), opts);
+    } catch (e) {
+      throw error || e;
+    }
+  }
+  throw error;
 }
 
 export async function api(path, options = {}) {
@@ -58,7 +107,7 @@ export async function api(path, options = {}) {
     if (!opts.headers['X-Session-Token']) opts.headers['X-Session-Token'] = token;
   }
 
-  const res = await fetch(apiUrl(path), opts);
+  const res = await request(path, opts);
   const ct = res.headers.get('content-type') || '';
   if (!res.ok) {
     let msg = `Грешка ${res.status}`;
