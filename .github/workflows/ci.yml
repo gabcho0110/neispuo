@@ -1,0 +1,47 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  smoke:
+    name: Инсталация, база и вход
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Зависимости
+        run: npm ci
+
+      - name: Чиста инсталация на базата
+        run: npm run seed
+
+      - name: Стартиране и проверка на API
+        run: |
+          node server.js > server.log 2>&1 &
+          for i in $(seq 1 20); do
+            if curl -fsS http://localhost:3000/health > /dev/null; then break; fi
+            sleep 1
+          done
+          echo "— health —"
+          curl -fsS http://localhost:3000/health
+          echo
+          echo "— login —"
+          curl -fsS -X POST http://localhost:3000/api/auth/login \
+            -H 'Content-Type: application/json' \
+            -d '{"username":"alex4o","password":"Aleks2010$"}' | grep -q '"role":"sysadmin"'
+          echo "Входът с администраторския профил е успешен."
+
+      - name: Лог при грешка
+        if: failure()
+        run: cat server.log || true

@@ -10,6 +10,28 @@
 > или ЛОН, генерирани от системата. Обменът с МОН изисква официална интеграция и
 > разрешение. Вижте [docs/COMPLIANCE.md](docs/COMPLIANCE.md).
 
+[![Open in GitHub Codespaces](https://github.com/codespaces/badge.svg)](https://codespaces.new/gabcho0110/neispuo)
+[![CI](https://github.com/gabcho0110/neispuo/actions/workflows/ci.yml/badge.svg)](https://github.com/gabcho0110/neispuo/actions/workflows/ci.yml)
+
+---
+
+## Онлайн стартиране (GitHub Codespaces)
+
+1. Натиснете бутона **Open in GitHub Codespaces** по-горе (или отворете
+   <https://codespaces.new/gabcho0110/neispuo>).
+2. Изчакайте подготовката – `npm install` и `npm run seed` се изпълняват автоматично,
+   сървърът стартира сам.
+3. Порт **3000** се отваря в preview панела; ако не се отвори – таб „Ports“ → 3000 →
+   „Open in Browser“.
+4. Влезте с `alex4o` / `Aleks2010$`.
+
+> Codespaces е временна среда за демонстрация и разработка – при спиране на инстанцията
+> базата се губи. За постоянен публичен адрес е нужен Node хостинг (Cloud Run, Render,
+> Railway) с постоянен диск. **GitHub Pages не е подходящ** – той сервира само статични
+> файлове и не може да изпълни backend-а и базата.
+
+---
+
 ---
 
 ## 1. Бърз старт
