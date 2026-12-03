@@ -12,6 +12,12 @@ const PORT = Number(process.env.PORT || 3000);
 
 init();
 
+// Първо стартиране на празна база → създава се чиста инсталация
+// (институция, учебна година, номенклатури, администратор alex4o).
+// Така публикуваното копие работи веднага, без ръчни команди.
+const installed = require('./src/install').installIfEmpty();
+if (installed) console.log('  Извършена е начална инсталация:', JSON.stringify(installed));
+
 app.disable('x-powered-by');
 app.set('trust proxy', true);
 app.use(express.json({ limit: '2mb' }));

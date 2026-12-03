@@ -4,8 +4,23 @@ const path = require('path');
 const fs = require('fs');
 const Database = require('better-sqlite3');
 
-const DATA_DIR = process.env.DATA_DIR || path.join(__dirname, '..', 'data');
-if (!fs.existsSync(DATA_DIR)) fs.mkdirSync(DATA_DIR, { recursive: true });
+// Папка за базата. Ако проектната папка е само за четене (някои хостинги),
+// автоматично се използва временна папка, за да стартира приложението.
+function writableDir(dir) {
+  try {
+    fs.mkdirSync(dir, { recursive: true });
+    fs.accessSync(dir, fs.constants.W_OK);
+    return true;
+  } catch (e) {
+    return false;
+  }
+}
+
+let DATA_DIR = process.env.DATA_DIR || path.join(__dirname, '..', 'data');
+if (!writableDir(DATA_DIR)) {
+  DATA_DIR = path.join(require('os').tmpdir(), 'neispuo-data');
+  writableDir(DATA_DIR);
+}
 const DB_FILE = process.env.DB_FILE || path.join(DATA_DIR, 'neispuo.db');
 
 const db = new Database(DB_FILE);
