@@ -1,0 +1,179 @@
+'use strict';
+
+const crypto = require('crypto');
+const { db } = require('./db');
+
+const SESSION_HOURS = Number(process.env.SESSION_HOURS || 10);
+const COOKIE = 'neispuo_sid';
+
+function hashPassword(password) {
+  const salt = crypto.randomBytes(16).toString('hex');
+  const hash = crypto.scryptSync(String(password), salt, 64).toString('hex');
+  return `scrypt$${salt}$${hash}`;
+}
+
+function verifyPassword(password, stored) {
+  try {
+    const [algo, salt, hash] = String(stored).split('$');
+    if (algo !== 'scrypt') return false;
+    const candidate = crypto.scryptSync(String(password), salt, 64);
+    const expected = Buffer.from(hash, 'hex');
+    return candidate.length === expected.length && crypto.timingSafeEqual(candidate, expected);
+  } catch {
+    return false;
+  }
+}
+
+function parseCookies(header) {
+  const out = {};
+  (header || '').split(';').forEach((part) => {
+    const i = part.indexOf('=');
+    if (i > 0) out[part.slice(0, i).trim()] = decodeURIComponent(part.slice(i + 1).trim());
+  });
+  return out;
+}
+
+function createSession(userId, req) {
+  const token = crypto.randomBytes(32).toString('hex');
+  const expires = new Date(Date.now() + SESSION_HOURS * 3600 * 1000);
+  db.prepare(
+    'INSERT INTO sessions (token, user_id, expires_at, ip, user_agent) VALUES (?,?,?,?,?)'
+  ).run(token, userId, expires.toISOString(), req.ip, (req.headers['user-agent'] || '').slice(0, 200));
+  return { token, expires };
+}
+
+function setSessionCookie(res, token, expires) {
+  const parts = [
+    `${COOKIE}=${token}`,
+    'Path=/',
+    'HttpOnly',
+    'SameSite=Lax',
+    `Expires=${expires.toUTCString()}`,
+  ];
+  if (process.env.COOKIE_SECURE === '1') parts.push('Secure');
+  res.setHeader('Set-Cookie', parts.join('; '));
+}
+
+function clearSessionCookie(res) {
+  res.setHeader('Set-Cookie', `${COOKIE}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0`);
+}
+
+function loadUser(req, res, next) {
+  req.user = null;
+  const token = parseCookies(req.headers.cookie)[COOKIE];
+  if (!token) return next();
+  const row = db
+    .prepare(
+      `SELECT s.token, s.expires_at, u.id, u.username, u.full_name, u.email, u.role, u.active,
+              u.staff_id, u.student_id, u.parent_id
+       FROM sessions s JOIN users u ON u.id = s.user_id
+       WHERE s.token = ?`
+    )
+    .get(token);
+  if (!row) return next();
+  if (new Date(row.expires_at).getTime() < Date.now() || !row.active) {
+    db.prepare('DELETE FROM sessions WHERE token = ?').run(token);
+    return next();
+  }
+  req.user = row;
+  next();
+}
+
+function requireAuth(req, res, next) {
+  if (!req.user) return res.status(401).json({ error: 'Изисква се вход в системата.' });
+  next();
+}
+
+// ---------------------------------------------------------------- права
+const ALL = ['*'];
+
+const PERMISSIONS = require('./meta').PERMISSIONS;
+
+function can(role, resource, action = 'read') {
+  if (!role) return false;
+  const rule = PERMISSIONS[resource];
+  if (!rule) return role === 'director' || role === 'sysadmin';
+  const list = action === 'write' ? rule.write : rule.read;
+  if (!list) return false;
+  return list.includes('*') || list.includes(role);
+}
+
+function requirePermission(resource, action = 'read') {
+  return (req, res, next) => {
+    if (!req.user) return res.status(401).json({ error: 'Изисква се вход в системата.' });
+    if (!can(req.user.role, resource, action)) {
+      return res.status(403).json({ error: 'Нямате права за тази операция.' });
+    }
+    next();
+  };
+}
+
+function requireRole(...roles) {
+  return (req, res, next) => {
+    if (!req.user) return res.status(401).json({ error: 'Изисква се вход в системата.' });
+    if (!roles.includes(req.user.role)) {
+      return res.status(403).json({ error: 'Нямате права за тази операция.' });
+    }
+    next();
+  };
+}
+
+function login(req, res) {
+  const { username, password } = req.body || {};
+  const ip = req.ip;
+  const user = db.prepare('SELECT * FROM users WHERE username = ?').get(String(username || '').trim());
+  const ok = user && user.active && verifyPassword(password, user.password_hash);
+  db.prepare('INSERT INTO login_history (user_id, username, ip, success) VALUES (?,?,?,?)').run(
+    user ? user.id : null,
+    String(username || '').slice(0, 60),
+    ip,
+    ok ? 1 : 0
+  );
+  if (!ok) return res.status(401).json({ error: 'Невалидно потребителско име или парола.' });
+  const { token, expires } = createSession(user.id, req);
+  db.prepare("UPDATE users SET last_login_at = datetime('now','localtime') WHERE id = ?").run(user.id);
+  setSessionCookie(res, token, expires);
+  db.prepare('INSERT INTO audit_log (user_id, username, action, entity, entity_id, details) VALUES (?,?,?,?,?,?)').run(
+    user.id, user.username, 'login', 'users', String(user.id), JSON.stringify({ ip })
+  );
+  res.json({ user: publicUser(user) });
+}
+
+function logout(req, res) {
+  const token = parseCookies(req.headers.cookie)[COOKIE];
+  if (token) db.prepare('DELETE FROM sessions WHERE token = ?').run(token);
+  clearSessionCookie(res);
+  res.json({ ok: true });
+}
+
+function publicUser(u) {
+  return {
+    id: u.id,
+    username: u.username,
+    full_name: u.full_name,
+    email: u.email,
+    role: u.role,
+    staff_id: u.staff_id,
+    student_id: u.student_id,
+    parent_id: u.parent_id,
+    permissions: Object.keys(PERMISSIONS).filter(
+      (r) => can(u.role, r, 'read') || can(u.role, r, 'write')
+    ),
+    can_write: Object.keys(PERMISSIONS).filter((r) => can(u.role, r, 'write')),
+  };
+}
+
+module.exports = {
+  hashPassword,
+  verifyPassword,
+  loadUser,
+  requireAuth,
+  requirePermission,
+  requireRole,
+  can,
+  login,
+  logout,
+  publicUser,
+  COOKIE,
+  ALL,
+};

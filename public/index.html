@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="bg">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>НЕИСПУО – ПИГ „Св. Климент Охридски“</title>
+<meta name="description" content="Електронна информационна система за управление на образователната институция по модела на НЕИСПУО (МОН).">
+<link rel="stylesheet" href="/css/app.css">
+<link rel="icon" href="/img/emblem.svg" type="image/svg+xml">
+</head>
+<body>
+
+<!-- ================= ВХОД ================= -->
+<div id="login" class="login-screen">
+  <div class="login-aside">
+    <div class="brand-mark">
+      <img src="/img/emblem.svg" alt="" width="56" height="56">
+      <div>
+        <div class="brand-title">ПИГ „Св. Климент Охридски“</div>
+        <div class="brand-sub">Електронна информационна система</div>
+      </div>
+    </div>
+    <h1>Управление на образователната дейност по модела на НЕИСПУО</h1>
+    <p class="login-lead">
+      Институционален профил, Списък-образец № 1, ученически досиета (ЛОД), персонал,
+      електронен дневник, документация, справки и родителски портал – в една среда.
+    </p>
+    <ul class="login-points">
+      <li>Ролеви достъп за директор, заместник-директори, учители, администрация, ученици и родители</li>
+      <li>Проследимост на всяка промяна – регистър на действията</li>
+      <li>Съобразено с Наредба № 8 и изискванията за защита на личните данни</li>
+    </ul>
+    <div class="login-note">
+      Системата е институционална и <strong>не е свързана</strong> с държавната НЕИСПУО.
+      Обменът с МОН изисква официална интеграция и разрешение.
+    </div>
+  </div>
+
+  <div class="login-panel">
+    <form id="login-form" class="login-card" autocomplete="on">
+      <img src="/img/emblem.svg" alt="" width="44" height="44" class="login-emblem">
+      <h2>Вход в системата</h2>
+      <p class="muted">Използвайте предоставения Ви потребителски профил.</p>
+      <label class="field">
+        <span>Потребителско име</span>
+        <input name="username" type="text" required autofocus autocomplete="username" placeholder="напр. direktor">
+      </label>
+      <label class="field">
+        <span>Парола</span>
+        <input name="password" type="password" required autocomplete="current-password" placeholder="••••••••">
+      </label>
+      <div id="login-error" class="alert alert-error hidden"></div>
+      <button class="btn btn-primary btn-block" type="submit">Вход</button>
+
+      <details class="demo-access">
+        <summary>Демонстрационни профили</summary>
+        <table>
+          <tbody>
+            <tr><td>Директор</td><td><code>direktor</code> / <code>Direktor2026!</code></td></tr>
+            <tr><td>Зам.-директор (учебна)</td><td><code>zam-uchebna</code> / <code>ZamUchebna2026!</code></td></tr>
+            <tr><td>Класен ръководител</td><td><code>elena.stoyanova</code> / <code>Uchitel2026!</code></td></tr>
+            <tr><td>Учител</td><td><code>nikolay.georgiev</code> / <code>Uchitel2026!</code></td></tr>
+            <tr><td>Администрация</td><td><code>admin</code> / <code>Admin2026!</code></td></tr>
+            <tr><td>Родител</td><td><code>roditel</code> / <code>Roditel2026!</code></td></tr>
+            <tr><td>Ученик</td><td><code>uchenik</code> / <code>Uchenik2026!</code></td></tr>
+          </tbody>
+        </table>
+      </details>
+    </form>
+    <div class="login-foot">© 2026 ПИГ „Св. Климент Охридски“ · София</div>
+  </div>
+</div>
+
+<!-- ================= ПРИЛОЖЕНИЕ ================= -->
+<div id="app" class="app hidden">
+  <aside class="sidebar" id="sidebar"></aside>
+  <div class="main">
+    <header class="topbar" id="topbar"></header>
+    <main class="view" id="view"></main>
+  </div>
+</div>
+
+<div id="modal-root"></div>
+<div id="toast-root" class="toast-root"></div>
+
+<script type="module" src="/js/app.js"></script>
+<script type="module" src="/js/firebase-init.js"></script>
+</body>
+</html>

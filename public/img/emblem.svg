@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Емблема на ПИГ „Св. Климент Охридски“">
+  <defs>
+    <linearGradient id="g" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#2f6fb5"/>
+      <stop offset="1" stop-color="#12325c"/>
+    </linearGradient>
+  </defs>
+  <path d="M32 2 58 11v24c0 13.5-10.8 23.3-26 29C16.8 58.3 6 48.5 6 35V11L32 2Z" fill="url(#g)"/>
+  <path d="M32 6.6 53.6 14v21c0 11.3-8.9 19.7-21.6 24.6C19.3 54.7 10.4 46.3 10.4 35V14L32 6.6Z" fill="none" stroke="#e7c66a" stroke-width="1.4" opacity=".9"/>
+  <path d="M18 33.5c4.6-2.3 9.3-2.3 14 0 4.7-2.3 9.4-2.3 14 0v11c-4.6-2.2-9.3-2.2-14 0-4.7-2.2-9.4-2.2-14 0v-11Z" fill="#f7f9fc"/>
+  <path d="M32 33.5v11" stroke="#12325c" stroke-width="1.6"/>
+  <path d="M23 22.5h18M23 27h12" stroke="#e7c66a" stroke-width="1.8" stroke-linecap="round"/>
+</svg>
