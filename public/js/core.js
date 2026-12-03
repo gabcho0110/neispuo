@@ -13,9 +13,15 @@ export async function api(path, options = {}) {
     if (ct.includes('application/json')) {
       const data = await res.json().catch(() => ({}));
       msg = data.error || msg;
+    } else if (res.status === 404) {
+      msg =
+        'API не е достъпно на този адрес. Отворете системата през http://localhost:3000 (след „npm start“), ' +
+        'а не като файл или статичен преглед.';
     }
     const err = new Error(msg);
     err.status = res.status;
+    // отговор, който не е JSON, означава че заявката не е стигнала до API-то
+    err.apiMissing = !ct.includes('application/json');
     err.payload = ct.includes('application/json') ? await res.json().catch(() => null) : null;
     throw err;
   }

@@ -166,6 +166,7 @@ input[type=checkbox] { width: 16px; height: 16px; accent-color: var(--blue); }
 .alert-error { background: var(--red-soft); color: #7d1a15; border: 1px solid #f0c9c5; }
 .alert-ok { background: var(--green-soft); color: #145c39; border: 1px solid #bfe3cf; }
 .alert-info { background: var(--blue-soft); color: #17456f; border: 1px solid #c8dcf0; }
+.alert-warn { background: var(--amber-soft); color: #6b4500; border: 1px solid #edd9b0; }
 
 /* ---------------------------------------------------------------- обвивка */
 .app { display: grid; grid-template-columns: 258px 1fr; min-height: 100vh; }

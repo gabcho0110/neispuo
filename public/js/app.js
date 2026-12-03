@@ -45,9 +45,27 @@ const VIEWS = {
 const can = (perm) => state.user && (state.user.permissions.includes(perm) || state.user.can_write.includes(perm));
 
 // ------------------------------------------------------------------ вход
-function showLogin() {
+const API_HINT =
+  'Приложението е отворено без сървър (статичен файл или преглед), затова /api не отговаря. ' +
+  'Стартирайте „npm start“ в папката на проекта и отворете http://localhost:3000.';
+
+let loginWired = false;
+
+function showLogin(reason) {
   $('#login').classList.remove('hidden');
   $('#app').classList.add('hidden');
+
+  const warn = $('#login-warning');
+  if (reason) {
+    warn.textContent = reason;
+    warn.classList.remove('hidden');
+  } else {
+    warn.classList.add('hidden');
+  }
+
+  if (loginWired) return;
+  loginWired = true;
+
   const form = $('#login-form');
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
@@ -61,8 +79,13 @@ function showLogin() {
       await api('/auth/login', { method: 'POST', body: { username: fd.get('username'), password: fd.get('password') } });
       await boot(true);
     } catch (err) {
-      errBox.textContent = err.message;
-      errBox.classList.remove('hidden');
+      if (err.apiMissing || err.status === 404) {
+        warn.textContent = API_HINT;
+        warn.classList.remove('hidden');
+      } else {
+        errBox.textContent = err.message;
+        errBox.classList.remove('hidden');
+      }
     } finally {
       btn.disabled = false;
       btn.textContent = 'Вход';
@@ -235,8 +258,8 @@ window.addEventListener('hashchange', () => {
 (async function start() {
   try {
     await boot();
-  } catch {
-    showLogin();
+  } catch (e) {
+    showLogin(e && (e.apiMissing || e.status === 404) ? API_HINT : null);
   }
 })();
 
