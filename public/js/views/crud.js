@@ -1,4 +1,5 @@
 import { api, esc, icon, modal, confirmDialog, toast, fmtValue, fmtDate, downloadCsv, $ } from '../core.js';
+import { renderClassWorkspace, renderCurriculumWorkspace, renderScheduleWorkspace, renderTeacherAbsenceWorkspace } from './school.js';
 
 const ui = {};
 
@@ -102,6 +103,16 @@ async function openView(resource, row) {
 
 // --------------------------------------------------------------- основен изглед
 export async function renderResource(view, resource, state) {
+  // Модулите на учебния процес ползват единен изглед с дневника
+  const WORKSPACES = {
+    classes: renderClassWorkspace,
+    curricula: renderCurriculumWorkspace,
+    curriculum_items: renderCurriculumWorkspace,
+    schedule: renderScheduleWorkspace,
+    teacher_absences: renderTeacherAbsenceWorkspace,
+  };
+  if (WORKSPACES[resource.key]) return WORKSPACES[resource.key](view, state);
+
   const s = uiFor(resource.key);
   const data = await api(`/${resource.key}?${queryString(resource.key)}`);
 

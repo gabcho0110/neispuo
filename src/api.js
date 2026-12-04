@@ -164,7 +164,81 @@ router.get('/journal', auth.requirePermission('lessons'), (req, res) => {
     )
     .all(classId);
 
-  res.json({ class: cls, students, subjects, grades, absences, lessons, avg });
+  // Данни за останалите секции на дневника – по терминологията на ръководството
+  const terms = db.prepare('SELECT id, name, start_date, end_date FROM terms WHERE year_id = ? ORDER BY id').all(cls.year_id);
+  const studentIds = students.map((s) => s.id);
+  const inClass = studentIds.length ? studentIds.join(',') : '0';
+  const curriculum = cls.plan_id
+    ? db
+        .prepare(
+          `SELECT ci.*, s.name AS subject_name FROM curriculum_items ci JOIN subjects s ON s.id = ci.subject_id
+           WHERE ci.curriculum_id = ? ${subjectId ? 'AND ci.subject_id = ?' : ''} ORDER BY s.name`
+        )
+        .all(...(subjectId ? [cls.plan_id, subjectId] : [cls.plan_id]))
+    : [];
+  const remarks = db
+    .prepare(
+      `SELECT r.*, (st.first_name || ' ' || st.last_name) AS author_name,
+              (pu.first_name || ' ' || pu.last_name) AS student_name
+       FROM remarks r LEFT JOIN staff st ON st.id = r.author_id
+       LEFT JOIN students pu ON pu.id = r.student_id
+       WHERE r.student_id IN (${inClass}) ${subjectId ? 'AND r.subject_id = ?' : ''}
+       ORDER BY r.date DESC LIMIT 100`
+    )
+    .all(...(subjectId ? [subjectId] : []));
+  const homework = db
+    .prepare(
+      `SELECT h.*, s.name AS subject_name FROM homework h LEFT JOIN subjects s ON s.id = h.subject_id
+       WHERE h.class_id = ? ${subjectId ? 'AND h.subject_id = ?' : ''} ORDER BY h.due_date DESC LIMIT 100`
+    )
+    .all(...(subjectId ? [classId, subjectId] : [classId]));
+  const assessments = db
+    .prepare(
+      `SELECT a.*, s.name AS subject_name FROM assessments a LEFT JOIN subjects s ON s.id = a.subject_id
+       WHERE a.class_id = ? ${subjectId ? 'AND a.subject_id = ?' : ''} ORDER BY a.date DESC LIMIT 100`
+    )
+    .all(...(subjectId ? [classId, subjectId] : [classId]));
+  const schedule = db
+    .prepare(
+      `SELECT ss.*, s.name AS subject_name, (st.first_name || ' ' || st.last_name) AS teacher_name
+       FROM schedule_slots ss LEFT JOIN subjects s ON s.id = ss.subject_id
+       LEFT JOIN staff st ON st.id = ss.teacher_id
+       WHERE ss.class_id = ? ${subjectId ? 'AND ss.subject_id = ?' : ''}
+       ORDER BY ss.day_of_week, ss.period_no`
+    )
+    .all(...(subjectId ? [classId, subjectId] : [classId]));
+  const support = db
+    .prepare(
+      `SELECT sp.*, (pu.first_name || ' ' || pu.last_name) AS student_name FROM support_plans sp
+       JOIN students pu ON pu.id = sp.student_id WHERE sp.student_id IN (${inClass}) ORDER BY sp.start_date DESC`
+    )
+    .all();
+  const consultations = db
+    .prepare(
+      `SELECT c.*, (pu.first_name || ' ' || pu.last_name) AS student_name FROM consultations c
+       JOIN students pu ON pu.id = c.student_id WHERE c.student_id IN (${inClass}) ORDER BY c.date DESC`
+    )
+    .all();
+  const results = db
+    .prepare(
+      `SELECT er.*, (pu.first_name || ' ' || pu.last_name) AS student_name, s.name AS subject_name
+       FROM exam_results er JOIN students pu ON pu.id = er.student_id
+       LEFT JOIN subjects s ON s.id = er.subject_id WHERE er.student_id IN (${inClass}) ORDER BY er.date DESC`
+    )
+    .all();
+  const corrections = db
+    .prepare(
+      `SELECT at, username, action, entity, entity_id, details FROM audit_log
+       WHERE entity IN ('grades','absences','lessons','homework','assessments')
+       ORDER BY id DESC LIMIT 60`
+    )
+    .all();
+
+  res.json({
+    class: cls, students, subjects, grades, absences, lessons, avg,
+    terms, curriculum, remarks, homework, assessments, schedule,
+    support, consultations, results, corrections,
+  });
 });
 
 // бързо въвеждане на оценка
@@ -177,7 +251,18 @@ router.post('/journal/grade', auth.requirePermission('grades', 'write'), (req, r
   if (kind !== 'качествена' && (Number(value) < 2 || Number(value) > 6)) {
     return res.status(400).json({ error: 'Оценката трябва да е между 2 и 6.' });
   }
+  // Оценки не се въвеждат в почивен или неучебен ден
+  const entered = date || today();
+  const day = new Date(entered + 'T12:00:00').getDay();
+  if (day === 0 || day === 6) return res.status(400).json({ error: 'Не може да се въведе оценка в почивен ден.' });
+  if (db.prepare('SELECT 1 FROM non_school_days WHERE date = ?').get(entered)) {
+    return res.status(400).json({ error: 'Не може да се въведе оценка в неучебен ден.' });
+  }
   const y = currentYear();
+  // срокът се определя от датата, както е в НЕИСПУО – не се избира ръчно
+  const term = db
+    .prepare('SELECT id FROM terms WHERE year_id = ? AND date(?) BETWEEN date(start_date) AND date(end_date) ORDER BY id LIMIT 1')
+    .get(y ? y.id : 0, date || today());
   const info = db
     .prepare(
       `INSERT INTO grades (student_id, subject_id, class_id, year_id, term_id, value, text_value, kind, date, teacher_id, note, created_by)
@@ -188,7 +273,7 @@ router.post('/journal/grade', auth.requirePermission('grades', 'write'), (req, r
       subject_id,
       class_id || null,
       y ? y.id : null,
-      term_id || null,
+      term_id || (term ? term.id : null),
       kind === 'качествена' ? null : Number(value),
       text_value || null,
       kind || 'текуща',
@@ -213,6 +298,51 @@ router.post('/journal/absence', auth.requirePermission('absences', 'write'), (re
     .run(student_id, subject_id || null, class_id || null, date || today(), kind || 'неизвинено', reason || null, y ? y.id : null);
   audit(req, 'create', 'absences', info.lastInsertRowid, { student_id, kind });
   res.status(201).json({ id: info.lastInsertRowid });
+});
+
+// Проверка на дневниците – покритие по месеци (теми, отсъствия, оценки)
+router.get('/journal/check', auth.requirePermission('control'), (req, res) => {
+  const y = currentYear();
+  const classes = db
+    .prepare('SELECT id, name, grade, status FROM classes WHERE year_id = ? ORDER BY grade, name')
+    .all(y ? y.id : 0);
+  const rows = classes.map((c) => {
+    const lessons = db.prepare('SELECT id, topic FROM lessons WHERE class_id = ?').all(c.id);
+    const taken = lessons.filter((l) => l.topic && l.topic.trim()).length;
+    const absences = db.prepare('SELECT COUNT(*) c FROM absences WHERE class_id = ?').get(c.id).c;
+    const grades = db.prepare('SELECT COUNT(*) c FROM grades WHERE class_id = ?').get(c.id).c;
+    const students = db.prepare("SELECT COUNT(*) c FROM students WHERE class_id = ? AND status='записан'").get(c.id).c;
+    return {
+      ...c,
+      lessons: lessons.length,
+      taken,
+      absences,
+      grades,
+      students,
+      coverage: lessons.length ? Math.round((taken / lessons.length) * 100) : 0,
+    };
+  });
+  const missing = db
+    .prepare(
+      `SELECT l.id, l.class_id, l.date, l.period_no, c.name AS class_name,
+              (st.first_name || ' ' || st.last_name) AS teacher_name
+       FROM lessons l LEFT JOIN classes c ON c.id = l.class_id
+       LEFT JOIN staff st ON st.id = l.teacher_id
+       WHERE l.topic IS NULL OR TRIM(l.topic) = '' ORDER BY l.date DESC LIMIT 200`
+    )
+    .all();
+  res.json({ year: y, rows, missing });
+});
+
+// Приключване / отмяна на приключването на дневник (директор и администратор)
+router.post('/journal/close', auth.requirePermission('classes', 'write'), (req, res) => {
+  const { class_id, status } = req.body || {};
+  const cls = db.prepare('SELECT * FROM classes WHERE id = ?').get(class_id);
+  if (!cls) return res.status(404).json({ error: 'Паралелката не е намерена.' });
+  const next = status === 'приключен' ? 'приключен' : 'активна';
+  db.prepare('UPDATE classes SET status = ? WHERE id = ?').run(next, class_id);
+  audit(req, 'update', 'classes', class_id, { status: next, action: 'приключване на дневник' });
+  res.json({ ok: true, status: next });
 });
 
 // =============================================================== ЛОД на ученик

@@ -3,6 +3,7 @@ import { renderResource, renderStudent } from './views/crud.js';
 import { renderDashboard, renderControl, renderInstitution, renderYear } from './views/dashboard.js';
 import { renderJournal } from './views/journal.js';
 import { renderObrazec1, renderReports, renderPortal } from './views/reports.js';
+import { renderJournalCheck } from './views/school.js';
 
 export const state = {
   user: null,
@@ -21,6 +22,7 @@ const CUSTOM_PAGES = [
   { key: 'obrazec1', label: 'Списък-образец № 1', icon: 'clipboard', group: 'Институция', perm: 'obrazec1', first: true },
   { key: 'year', label: 'Нова учебна година', icon: 'refresh', group: 'Институция', perm: 'year_rollover' },
   { key: 'journal', label: 'Електронен дневник', icon: 'book', group: 'Електронен дневник', perm: 'lessons', first: true },
+  { key: 'journalcheck', label: 'Проверка на дневници', icon: 'shield', group: 'Електронен дневник', perm: 'control' },
   { key: 'reports', label: 'Справки и статистика', icon: 'activity', group: 'Справки', perm: 'reports', first: true },
 ];
 
@@ -37,6 +39,7 @@ const VIEWS = {
   obrazec1: renderObrazec1,
   year: renderYear,
   journal: renderJournal,
+  journalcheck: renderJournalCheck,
   reports: renderReports,
   portal: renderPortal,
   student: renderStudent,
