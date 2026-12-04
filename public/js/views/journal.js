@@ -35,7 +35,7 @@ export async function renderJournal(view, state) {
   const p = params();
   const classes = (await api('/classes?limit=200')).rows;
   if (!classes.length) {
-    view.innerHTML = card({ title: 'Електронен дневник', body: note('Няма създадени паралелки. Създайте паралелка от „Паралелки“.') });
+    view.innerHTML = card({ title: 'Дневник', body: note('Няма създадени паралелки. Създайте дневници от „Паралелки“.') });
     return;
   }
   const classId = Number(p.get('class')) || classes[0].id;
@@ -65,7 +65,7 @@ export async function renderJournal(view, state) {
   const termOptions = [{ id: 0, name: 'За цялата година' }, ...full.terms.map((t) => ({ id: t.id, name: t.name }))];
 
   const head = pageHead({
-    title: 'Електронен дневник',
+    title: 'Дневник',
     subtitle: `${esc(cls.name)} · ${esc(cls.profile || cls.kind || '')} · класен ръководител: ${cls.class_teacher_id ? 'въведен' : 'не е въведен'}`,
     context: `<span class="wk-tag">Учебна година <b>${esc(state.year ? state.year.name : '—')}</b></span>
       <span class="wk-tag">Срок <b>${esc(term ? term.name : 'цялата година')}</b></span>

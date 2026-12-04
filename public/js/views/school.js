@@ -179,6 +179,7 @@ async function renderCreateJournals(view, state, canWrite) {
     try {
       const res = await api('/classes/bulk', { method: 'POST', body: { rows: selected } });
       toast(`Създадени са ${res.created.length} дневника${res.skipped.length ? `, пропуснати ${res.skipped.length}` : ''}.`, 'ok');
+      window.dispatchEvent(new Event('neispuo:classes-changed'));
       location.hash = '#/r/classes';
       renderClassWorkspace(view, state);
     } catch (err) {

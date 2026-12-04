@@ -181,6 +181,16 @@ const hooks = {
     },
   },
   students: {
+    beforeCreate(data) {
+      // Ученикът трябва да е „записан“, за да се появи в дневника на паралелката.
+      if (!data.status || !String(data.status).trim()) data.status = 'записан';
+      if (!data.form || !String(data.form).trim()) data.form = 'дневна';
+      if (!data.enrollment_date) data.enrollment_date = new Date().toISOString().slice(0, 10);
+    },
+    beforeUpdate(data, req, before) {
+      if (data.status !== undefined && (!data.status || !String(data.status).trim())) data.status = 'записан';
+      if (data.status && data.status !== before.status) data.status_date = new Date().toISOString().slice(0, 10);
+    },
     afterWrite(row, req, action, before) {
       if (action === 'update' && before && before.class_id !== row.class_id) {
         db.prepare(

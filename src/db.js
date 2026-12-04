@@ -774,9 +774,17 @@ function migrateScheduleSlots() {
   db.pragma('foreign_keys = ON');
 }
 
+// Празен статус при записване на ученик не бива да го „скрива“ от дневника.
+function migrateStudentStatuses() {
+  if (!db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='students'").get()) return;
+  db.prepare("UPDATE students SET status = 'записан' WHERE class_id IS NOT NULL AND (status IS NULL OR TRIM(status) = '')")
+    .run();
+}
+
 function init() {
   db.exec(SCHEMA);
   migrateScheduleSlots();
+  migrateStudentStatuses();
 }
 
 function audit(req, action, entity, entityId, details) {

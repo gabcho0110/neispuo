@@ -212,7 +212,7 @@ const RESOURCES = {
             (SELECT COUNT(*) FROM absences a WHERE a.student_id = t.id AND a.kind = 'неизвинено') AS unexcused
           FROM students t LEFT JOIN classes c ON c.id = t.class_id`,
     columns: [col('lon', 'ЛОН'), col('first_name', 'Име'), col('last_name', 'Фамилия'), col('class_name', 'Паралелка'), col('form', 'Форма'), col('status', 'Статус'), col('grades_count', 'Оценки'), col('unexcused', 'Неизв. отсъствия'), col('is_demo', 'Демо', { type: 'bool' })],
-    fields: [f('lon', 'ЛОН (от НЕИСПУО)', 'text', { help: 'Попълва се само с действителен личен образователен номер.' }), f('first_name', 'Име', 'text', { required: true }), f('middle_name', 'Бащино име'), f('last_name', 'Фамилия', 'text', { required: true }), f('egn', 'ЕГН'), sel('gender', 'Пол', ['мъж', 'жена']), f('birth_date', 'Дата на раждане', 'date'), f('birth_place', 'Място на раждане'), f('nationality', 'Националност'), f('citizenship', 'Гражданство'), f('address', 'Адрес', 'text', { span: 2 }), f('phone', 'Телефон'), f('email', 'Електронна поща'), ref('class_id', 'Паралелка', 'classes'), sel('form', 'Форма на обучение', FORM_OPTIONS), sel('status', 'Статус', STUDENT_STATUS), f('enrollment_date', 'Дата на записване', 'date'), f('has_sop', 'СОП', 'checkbox'), f('resource_support', 'Ресурсно подпомагане', 'checkbox'), f('scholarship', 'Стипендия', 'checkbox'), f('international_protection', 'Международна закрила', 'checkbox'), f('other_institution', 'Обучение в друга институция'), f('note', 'Бележка', 'textarea')],
+    fields: [f('lon', 'ЛОН (от НЕИСПУО)', 'text', { help: 'Попълва се само с действителен личен образователен номер.' }), f('first_name', 'Име', 'text', { required: true }), f('middle_name', 'Бащино име'), f('last_name', 'Фамилия', 'text', { required: true }), f('egn', 'ЕГН'), sel('gender', 'Пол', ['мъж', 'жена']), f('birth_date', 'Дата на раждане', 'date'), f('birth_place', 'Място на раждане'), f('nationality', 'Националност'), f('citizenship', 'Гражданство'), f('address', 'Адрес', 'text', { span: 2 }), f('phone', 'Телефон'), f('email', 'Електронна поща'), ref('class_id', 'Паралелка', 'classes', { required: true, help: 'Ученикът се появява в дневника на избраната паралелка.' }), sel('form', 'Форма на обучение', FORM_OPTIONS, { default: 'дневна' }), sel('status', 'Статус', STUDENT_STATUS, { default: 'записан', help: 'Само ученици със статус „записан“ се показват в дневника.' }), f('enrollment_date', 'Дата на записване', 'date'), f('has_sop', 'СОП', 'checkbox'), f('resource_support', 'Ресурсно подпомагане', 'checkbox'), f('scholarship', 'Стипендия', 'checkbox'), f('international_protection', 'Международна закрила', 'checkbox'), f('other_institution', 'Обучение в друга институция'), f('note', 'Бележка', 'textarea')],
     search: ['first_name', 'middle_name', 'last_name', 'lon', 'egn'], order: 'c.grade, t.class_id, t.first_name',
     filters: [{ key: 'class_id', label: 'Паралелка', ref: 'classes' }, { key: 'status', label: 'Статус', options: STUDENT_STATUS }, { key: 'form', label: 'Форма', options: FORM_OPTIONS }, { key: 'has_sop', label: 'СОП', options: [{ value: 1, label: 'да' }, { value: 0, label: 'не' }] }],
     detail: 'student',
@@ -295,7 +295,7 @@ const RESOURCES = {
 
   // ============ ДНЕВНИК ============
   lessons: {
-    label: 'Учебни занятия', group: 'Електронен дневник', icon: 'book',
+    label: 'Учебни занятия', group: 'Дневник', icon: 'book',
     sql: `SELECT t.*, c.name AS class_name, s.name AS subject_name, (st.first_name || ' ' || st.last_name) AS teacher_name
           FROM lessons t LEFT JOIN classes c ON c.id = t.class_id LEFT JOIN subjects s ON s.id = t.subject_id
           LEFT JOIN staff st ON st.id = t.teacher_id`,
@@ -304,7 +304,7 @@ const RESOURCES = {
     search: ['topic'], order: 't.date DESC, t.period_no', filters: [{ key: 'class_id', label: 'Паралелка', ref: 'classes' }, { key: 'subject_id', label: 'Предмет', ref: 'subjects' }, { key: 'teacher_id', label: 'Учител', ref: 'staff' }],
   },
   grades: {
-    label: 'Оценки', group: 'Електронен дневник', icon: 'star',
+    label: 'Оценки', group: 'Дневник', icon: 'star',
     sql: `SELECT t.*, (s.first_name || ' ' || s.last_name) AS student_name, sub.name AS subject_name, c.name AS class_name,
             (st.first_name || ' ' || st.last_name) AS teacher_name
           FROM grades t LEFT JOIN students s ON s.id = t.student_id LEFT JOIN subjects sub ON sub.id = t.subject_id
@@ -314,7 +314,7 @@ const RESOURCES = {
     search: [], order: 't.date DESC', filters: [{ key: 'class_id', label: 'Паралелка', ref: 'classes' }, { key: 'subject_id', label: 'Предмет', ref: 'subjects' }, { key: 'kind', label: 'Вид', options: ['текуща', 'срочна', 'годишна', 'качествена'] }],
   },
   absences: {
-    label: 'Отсъствия', group: 'Електронен дневник', icon: 'clock',
+    label: 'Отсъствия', group: 'Дневник', icon: 'clock',
     sql: `SELECT t.*, (s.first_name || ' ' || s.last_name) AS student_name, sub.name AS subject_name, c.name AS class_name
           FROM absences t LEFT JOIN students s ON s.id = t.student_id LEFT JOIN subjects sub ON sub.id = t.subject_id
           LEFT JOIN classes c ON c.id = t.class_id`,
@@ -323,28 +323,28 @@ const RESOURCES = {
     search: ['reason'], order: 't.date DESC', filters: [{ key: 'class_id', label: 'Паралелка', ref: 'classes' }, { key: 'kind', label: 'Вид', options: ['извинено', 'неизвинено', 'закъснение'] }],
   },
   remarks: {
-    label: 'Отзиви, похвали и забележки', group: 'Електронен дневник', icon: 'message',
+    label: 'Отзиви, похвали и забележки', group: 'Дневник', icon: 'message',
     sql: 'SELECT t.*, (s.first_name || \' \' || s.last_name) AS student_name, sub.name AS subject_name, (st.first_name || \' \' || st.last_name) AS author_name FROM remarks t LEFT JOIN students s ON s.id = t.student_id LEFT JOIN subjects sub ON sub.id = t.subject_id LEFT JOIN staff st ON st.id = t.author_id',
     columns: [col('date', 'Дата'), col('student_name', 'Ученик'), col('kind', 'Вид'), col('text', 'Текст'), col('author_name', 'Автор')],
     fields: [ref('student_id', 'Ученик', 'students', { required: true }), sel('kind', 'Вид', ['отзив', 'похвала', 'забележка']), f('text', 'Текст', 'textarea', { required: true }), f('date', 'Дата', 'date'), ref('subject_id', 'Предмет', 'subjects'), ref('author_id', 'Автор', 'staff')],
     search: ['text'], order: 't.date DESC', filters: [{ key: 'kind', label: 'Вид', options: ['отзив', 'похвала', 'забележка'] }],
   },
   homework: {
-    label: 'Домашни работи', group: 'Електронен дневник', icon: 'edit',
+    label: 'Домашни работи', group: 'Дневник', icon: 'edit',
     sql: 'SELECT t.*, c.name AS class_name, sub.name AS subject_name, (st.first_name || \' \' || st.last_name) AS teacher_name FROM homework t LEFT JOIN classes c ON c.id = t.class_id LEFT JOIN subjects sub ON sub.id = t.subject_id LEFT JOIN staff st ON st.id = t.teacher_id',
     columns: [col('assigned_date', 'Възложена'), col('class_name', 'Паралелка'), col('subject_name', 'Предмет'), col('text', 'Задача'), col('due_date', 'Срок')],
     fields: [ref('class_id', 'Паралелка', 'classes', { required: true }), ref('subject_id', 'Предмет', 'subjects'), f('text', 'Задача', 'textarea', { required: true }), f('assigned_date', 'Дата на възлагане', 'date'), f('due_date', 'Срок', 'date'), ref('teacher_id', 'Учител', 'staff')],
     search: ['text'], order: 't.id DESC', filters: [{ key: 'class_id', label: 'Паралелка', ref: 'classes' }],
   },
   assessments: {
-    label: 'Контролни и класни работи', group: 'Електронен дневник', icon: 'clipboard',
+    label: 'Контролни и класни работи', group: 'Дневник', icon: 'clipboard',
     sql: 'SELECT t.*, c.name AS class_name, sub.name AS subject_name, (st.first_name || \' \' || st.last_name) AS teacher_name FROM assessments t LEFT JOIN classes c ON c.id = t.class_id LEFT JOIN subjects sub ON sub.id = t.subject_id LEFT JOIN staff st ON st.id = t.teacher_id',
     columns: [col('date', 'Дата'), col('class_name', 'Паралелка'), col('subject_name', 'Предмет'), col('kind', 'Вид'), col('title', 'Тема'), col('teacher_name', 'Учител')],
     fields: [ref('class_id', 'Паралелка', 'classes', { required: true }), ref('subject_id', 'Предмет', 'subjects'), sel('kind', 'Вид', ['контролна', 'класна', 'изпитване', 'самостоятелна']), f('date', 'Дата', 'date'), f('title', 'Тема', 'text', { required: true }), ref('teacher_id', 'Учител', 'staff'), ref('term_id', 'Срок', 'terms'), f('note', 'Бележка', 'textarea')],
     search: ['title'], order: 't.date DESC', filters: [{ key: 'class_id', label: 'Паралелка', ref: 'classes' }, { key: 'kind', label: 'Вид', options: ['контролна', 'класна', 'изпитване', 'самостоятелна'] }],
   },
   teacher_absences: {
-    label: 'Учителски отсъствия', group: 'Електронен дневник', icon: 'clock',
+    label: 'Учителски отсъствия', group: 'Дневник', icon: 'clock',
     sql: 'SELECT t.*, (s.first_name || \' \' || s.last_name) AS staff_name, (sub.first_name || \' \' || sub.last_name) AS substitute_name FROM teacher_absences t LEFT JOIN staff s ON s.id = t.staff_id LEFT JOIN staff sub ON sub.id = t.substitute_id',
     columns: [col('staff_name', 'Учител'), col('date_from', 'От'), col('date_to', 'До'), col('kind', 'Вид'), col('reason', 'Причина'), col('substitute_name', 'Заместващ')],
     fields: [ref('staff_id', 'Учител', 'staff', { required: true }), f('date_from', 'От дата', 'date', { required: true }), f('date_to', 'До дата', 'date', { required: true }), sel('kind', 'Вид', ['болничен', 'отпуск', 'обучение', 'друго']), f('reason', 'Причина'), ref('substitute_id', 'Заместващ учител', 'staff'), f('document_no', 'Документ №'), f('note', 'Бележка', 'textarea')],

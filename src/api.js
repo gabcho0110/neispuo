@@ -168,7 +168,7 @@ router.get('/journal', auth.requirePermission('lessons'), (req, res) => {
   const students = db
     .prepare(
       `SELECT id, first_name, middle_name, last_name, lon, status FROM students
-       WHERE class_id = ? AND status = 'записан' ORDER BY first_name`
+       WHERE class_id = ? AND (status = 'записан' OR status IS NULL OR TRIM(status) = '') ORDER BY first_name`
     )
     .all(classId);
 

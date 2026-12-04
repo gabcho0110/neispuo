@@ -9,6 +9,7 @@ export const state = {
   user: null,
   institution: null,
   year: null,
+  classes: [],
   roles: {},
   meta: [],
   byKey: {},
@@ -21,13 +22,13 @@ const CUSTOM_PAGES = [
   { key: 'institution', label: 'Институция и профил', icon: 'file', group: 'Институция', perm: 'institution', first: true },
   { key: 'obrazec1', label: 'Списък-образец № 1', icon: 'clipboard', group: 'Институция', perm: 'obrazec1', first: true },
   { key: 'year', label: 'Нова учебна година', icon: 'refresh', group: 'Институция', perm: 'year_rollover' },
-  { key: 'journal', label: 'Електронен дневник', icon: 'book', group: 'Електронен дневник', perm: 'lessons', first: true },
-  { key: 'journalcheck', label: 'Проверка на дневници', icon: 'shield', group: 'Електронен дневник', perm: 'control' },
+  { key: 'journal', label: 'Дневник', icon: 'book', group: 'Дневник', perm: 'lessons', first: true },
+  { key: 'journalcheck', label: 'Проверка на дневници', icon: 'shield', group: 'Дневник', perm: 'control' },
   { key: 'reports', label: 'Справки и статистика', icon: 'activity', group: 'Справки', perm: 'reports', first: true },
 ];
 
 const GROUP_ORDER = [
-  'Начало', 'Институция', 'Деца и ученици', 'Персонал', 'Електронен дневник',
+  'Начало', 'Институция', 'Деца и ученици', 'Персонал', 'Дневник',
   'Документация', 'Справки', 'Оценка и самооценка', 'Подкрепа за личностно развитие',
   'Екскурзии и извънучилищни дейности', 'Администрация',
 ];
@@ -102,6 +103,45 @@ function showLogin(reason) {
 }
 
 // ------------------------------------------------------------------ обвивка
+// Падащото меню „Дневник“ показва паралелките по клас (1 А, 1 Б, 5 А ...).
+// Клик върху буквата отваря дневника на съответната паралелка.
+function journalDropdown() {
+  const classes = [...(state.classes || [])].sort((a, b) => {
+    const ga = Number(a.grade) || 0;
+    const gb = Number(b.grade) || 0;
+    return ga - gb || String(a.letter || '').localeCompare(String(b.letter || ''), 'bg');
+  });
+  const byGrade = new Map();
+  classes.forEach((c) => {
+    const g = Number(c.grade) || 0;
+    if (!byGrade.has(g)) byGrade.set(g, []);
+    byGrade.get(g).push(c);
+  });
+  const rows = [...byGrade.entries()]
+    .sort((a, b) => a[0] - b[0])
+    .map(
+      ([grade, cs]) => `<div class="wk-class-row">
+        <span class="wk-class-grade">${grade || '—'}</span>
+        ${cs
+          .map(
+            (c) => `<a href="#/journal?class=${c.id}" data-jclass="${c.id}" class="wk-class-link"
+              title="${esc(c.name)}">${esc(c.letter || c.name)}</a>`
+          )
+          .join('')}
+      </div>`
+    )
+    .join('');
+  return `<div class="nav-dropdown">
+    <button type="button" class="nav-dropdown-toggle" data-nav="journal" aria-expanded="true">
+      ${icon('book')}<span>Дневник</span><span class="caret">▾</span>
+    </button>
+    <div class="nav-dropdown-list open">
+      <a href="#/journal" class="wk-class-all">Всички дневници</a>
+      ${rows || '<div class="wk-class-empty">Няма създадени паралелки.</div>'}
+    </div>
+  </div>`;
+}
+
 function renderSidebar() {
   const groups = new Map();
   const add = (group, item) => {
@@ -109,7 +149,11 @@ function renderSidebar() {
     groups.get(group).push(item);
   };
 
-  CUSTOM_PAGES.filter((p) => can(p.perm)).forEach((p) => add(p.group, { ...p, custom: true, first: p.first }));
+  const journalAllowed = can('lessons');
+  CUSTOM_PAGES.filter((p) => can(p.perm) && p.key !== 'journal').forEach((p) =>
+    add(p.group, { ...p, custom: true, first: p.first })
+  );
+  if (journalAllowed && !groups.has('Дневник')) groups.set('Дневник', []);
 
   state.meta.forEach((r) => {
     add(r.group || 'Друго', { key: r.key, label: r.label, icon: r.icon || 'list', group: r.group, restricted: r.restricted });
@@ -125,6 +169,7 @@ function renderSidebar() {
     .map((g) => {
       const items = groups.get(g).sort((a, b) => (b.first ? 1 : 0) - (a.first ? 1 : 0));
       return `<div class="nav-group"><div class="label">${esc(g)}</div>
+        ${g === 'Дневник' && journalAllowed ? journalDropdown() : ''}
         ${items
           .map(
             (i) => `<a href="#/${i.custom ? i.key : 'r/' + i.key}" data-nav="${i.custom ? i.key : 'r/' + i.key}">
@@ -149,6 +194,16 @@ function renderSidebar() {
     <div style="margin-top:auto;padding:14px 18px;font-size:10.5px;line-height:1.5;color:#7b93ad;border-top:1px solid rgba(255,255,255,.07)">
       Институционална система по модела на НЕИСПУО.<br>Не е свързана с държавната НЕИСПУО на МОН.
     </div>`;
+
+  const toggle = $('.nav-dropdown-toggle', $('#sidebar'));
+  toggle?.addEventListener('click', () => {
+    const list = $('.nav-dropdown-list', $('#sidebar'));
+    const open = list.classList.toggle('open');
+    toggle.setAttribute('aria-expanded', String(open));
+  });
+  $('.nav-dropdown-list a', $('#sidebar'))?.addEventListener('click', () => {
+    $('#sidebar').classList.remove('open');
+  });
 }
 
 function renderTopbar(crumb = '') {
@@ -187,10 +242,22 @@ function setActiveNav(key) {
   document.querySelectorAll('.nav a').forEach((a) => {
     a.classList.toggle('active', a.dataset.nav === key);
   });
+  document.querySelectorAll('.nav-dropdown-toggle').forEach((b) => {
+    b.classList.toggle('active', b.dataset.nav === key);
+  });
+  const classId = Number(new URLSearchParams(location.hash.split('?')[1] || '').get('class'));
+  document.querySelectorAll('.wk-class-link').forEach((a) => {
+    a.classList.toggle('active', Number(a.dataset.jclass) === classId);
+  });
 }
 
 function crumbFor(route) {
   if (route.type === 'custom') {
+    if (route.key === 'journal') {
+      const id = Number(new URLSearchParams(location.hash.split('?')[1] || '').get('class'));
+      const cls = (state.classes || []).find((c) => c.id === id);
+      return `Дневник <b>/ ${esc(cls ? cls.name : 'Дневник')}</b>`;
+    }
     const p = CUSTOM_PAGES.find((x) => x.key === route.key);
     return p ? `${esc(p.group)} <b>/ ${esc(p.label)}</b>` : '';
   }
@@ -250,9 +317,13 @@ async function boot(fromLogin = false) {
   state.institution = me.institution;
   state.year = me.year;
   state.roles = me.roles;
-  const meta = await api('/meta');
+  const [meta, classList] = await Promise.all([
+    api('/meta'),
+    api('/classes?limit=200').catch(() => ({ rows: [] })),
+  ]);
   state.meta = meta.resources;
   state.byKey = Object.fromEntries(meta.resources.map((r) => [r.key, r]));
+  state.classes = classList.rows || [];
 
   $('#login').classList.add('hidden');
   $('#app').classList.remove('hidden');
@@ -266,6 +337,15 @@ async function boot(fromLogin = false) {
 
 window.addEventListener('hashchange', () => {
   if (state.user) route();
+});
+
+// След създаване на нови дневници лявото меню се обновява без презареждане.
+window.addEventListener('neispuo:classes-changed', async () => {
+  if (!state.user) return;
+  state.classes = (await api('/classes?limit=200').catch(() => ({ rows: [] }))).rows || [];
+  renderSidebar();
+  const r = parseHash();
+  setActiveNav(r.type === 'resource' ? `r/${r.key}` : r.key);
 });
 
 (async function start() {
