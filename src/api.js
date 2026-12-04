@@ -300,6 +300,54 @@ router.post('/journal/absence', auth.requirePermission('absences', 'write'), (re
   res.status(201).json({ id: info.lastInsertRowid });
 });
 
+// Възстановяване на база от резервно копие (.db, предадено като base64).
+// Ползва се при хостинг без постоянен диск – след рестарт данните се връщат.
+router.post('/admin/restore', auth.requireRole('sysadmin'), (req, res) => {
+  const fs = require('fs');
+  const os = require('os');
+  const path = require('path');
+  const Database = require('better-sqlite3');
+  const raw = String((req.body && req.body.base64) || '');
+  if (!raw || raw.length > 8 * 1024 * 1024) {
+    return res.status(400).json({ error: 'Липсва или е твърде голям файлът за възстановяване.' });
+  }
+  const file = path.join(os.tmpdir(), `neispuo-restore-${Date.now()}.db`);
+  let source;
+  try {
+    fs.writeFileSync(file, Buffer.from(raw, 'base64'));
+    source = new Database(file, { readonly: true });
+    const tables = source
+      .prepare("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'")
+      .all()
+      .map((r) => r.name);
+    if (!tables.includes('users') || !tables.includes('classes')) {
+      throw new Error('Файлът не е резервно копие на тази система.');
+    }
+    db.pragma('foreign_keys = OFF');
+    db.transaction(() => {
+      tables.forEach((t) => db.prepare(`DELETE FROM ${t}`).run());
+      tables.forEach((t) => {
+        const cols = source.prepare(`PRAGMA table_info("${t}")`).all().map((c) => c.name);
+        const names = cols.map((c) => `"${c}"`).join(',');
+        const rows = source.prepare(`SELECT ${names} FROM "${t}"`).all();
+        if (!rows.length) return;
+        const ins = db.prepare(`INSERT INTO "${t}" (${names}) VALUES (${cols.map(() => '?').join(',')})`);
+        rows.forEach((r) => ins.run(...cols.map((c) => r[c])));
+      });
+    })();
+    db.pragma('foreign_keys = ON');
+    audit(req, 'import', 'database', null, { tables: tables.length });
+    res.json({ ok: true, restored_tables: tables.length });
+  } catch (e) {
+    try { db.pragma('foreign_keys = ON'); } catch (_) { /* ignore */ }
+    console.error('restore failed', e);
+    res.status(500).json({ error: 'Възстановяването не успя: ' + e.message });
+  } finally {
+    if (source) source.close();
+    try { fs.unlinkSync(file); } catch (_) { /* ignore */ }
+  }
+});
+
 // Проверка на дневниците – покритие по месеци (теми, отсъствия, оценки)
 router.get('/journal/check', auth.requirePermission('control'), (req, res) => {
   const y = currentYear();

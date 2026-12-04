@@ -28,7 +28,8 @@ export async function renderDashboard(view, state) {
         <span class="badge info" style="padding:6px 12px">${esc(d.year ? d.year.name : '—')}</span>
         <a class="btn" href="#/r/students">${icon('users')} Ученици</a>
         ${state.user.permissions.includes('obrazec1') ? `<a class="btn" href="#/obrazec1">${icon('clipboard')} Образец № 1</a>` : ''}
-        ${state.user.role === 'sysadmin' ? `<a class="btn" href="${apiUrl('/admin/backup')}" title="Изтегля пълно копие на базата">${icon('download')} Резервно копие</a>` : ''}
+        ${state.user.role === 'sysadmin' ? `<a class="btn" href="${apiUrl('/admin/backup')}" title="Изтегля пълно копие на базата">${icon('download')} Резервно копие</a>
+        <label class="btn" title="Възстановява база от .db копие">Възстанови<input type="file" id="restore-file" accept=".db" hidden></label>` : ''}
       </div>
     </div>
 
@@ -110,6 +111,25 @@ export async function renderDashboard(view, state) {
         </div>
       </div>
     </div>`;
+
+  $('#restore-file', view)?.addEventListener('change', async (e) => {
+    const file = e.target.files[0];
+    if (!file) return;
+    if (!confirm(`Възстановяване от „${file.name}“? Текущите данни ще бъдат заменени.`)) return;
+    try {
+      const base64 = await new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(String(reader.result).split(',')[1] || '');
+        reader.onerror = reject;
+        reader.readAsDataURL(file);
+      });
+      await api('/admin/restore', { method: 'POST', body: { base64 } });
+      toast('Базата е възстановена. Презаредете страницата.', 'ok');
+      setTimeout(() => location.reload(), 900);
+    } catch (err) {
+      toast(err.message, 'error');
+    }
+  });
 }
 
 function actionLabel(a) {
