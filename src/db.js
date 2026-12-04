@@ -240,6 +240,9 @@ CREATE TABLE IF NOT EXISTS classes (
   plan_id INTEGER REFERENCES curricula(id) ON DELETE SET NULL,
   class_teacher_id INTEGER REFERENCES staff(id) ON DELETE SET NULL,
   room TEXT,
+  profession_id INTEGER REFERENCES professions(id) ON DELETE SET NULL,
+  specialty_id INTEGER REFERENCES professions(id) ON DELETE SET NULL,
+  qualification_level INTEGER,
   status TEXT DEFAULT 'активна',
   UNIQUE(year_id, grade, letter)
 );
@@ -731,6 +734,93 @@ CREATE TABLE IF NOT EXISTS system_notices (
 );
 
 -- ============================================================
+-- МОДУЛИ ПО ОФИЦИАЛНИТЕ ВИДЕА НА МОН
+-- ============================================================
+CREATE TABLE IF NOT EXISTS physical_areas (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  area_type TEXT NOT NULL,             -- закрита зона за спорт | закрит плувен басейн | зала за спорт и музикални занимания | зала с плувен басейн
+  building TEXT,
+  name TEXT NOT NULL,
+  purpose TEXT,
+  area_sqm REAL,
+  stage TEXT,                          -- начален | прогимназиален | гимназиален | всички
+  functioning INTEGER DEFAULT 1,
+  reason_not_functioning TEXT,
+  note TEXT,
+  created_at TEXT DEFAULT (datetime('now','localtime'))
+);
+
+CREATE TABLE IF NOT EXISTS textbooks (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  grade INTEGER NOT NULL,
+  subject_id INTEGER REFERENCES subjects(id) ON DELETE SET NULL,
+  title TEXT NOT NULL,
+  author TEXT,
+  publisher TEXT,
+  publish_year INTEGER,
+  electronic INTEGER DEFAULT 0,
+  teacher_id INTEGER REFERENCES staff(id) ON DELETE SET NULL,
+  note TEXT
+);
+
+CREATE TABLE IF NOT EXISTS professions (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  code TEXT,
+  name TEXT NOT NULL,
+  direction TEXT,
+  level INTEGER,                       -- 1 | 2 | 3 – степен на професионална квалификация
+  list_year INTEGER DEFAULT 2024,
+  active INTEGER DEFAULT 1
+);
+
+CREATE TABLE IF NOT EXISTS document_requests (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  request_no TEXT,
+  document_type TEXT NOT NULL,
+  register_id INTEGER REFERENCES document_registers(id) ON DELETE SET NULL,
+  class_id INTEGER REFERENCES classes(id) ON DELETE SET NULL,
+  status TEXT DEFAULT 'чернова',       -- чернова | подадена | одобрена | отхвърлена
+  created_at TEXT DEFAULT (datetime('now','localtime')),
+  submitted_at TEXT,
+  note TEXT
+);
+
+CREATE TABLE IF NOT EXISTS destruction_protocols (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  protocol_no TEXT,
+  date TEXT,
+  register_id INTEGER REFERENCES document_registers(id) ON DELETE SET NULL,
+  reason TEXT,
+  document_count INTEGER DEFAULT 0,
+  note TEXT
+);
+
+CREATE TABLE IF NOT EXISTS print_templates (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  name TEXT NOT NULL,
+  document_type TEXT,
+  form_code TEXT,                      -- печатна форма / издание на бланката
+  font TEXT,
+  margin_left REAL DEFAULT 0,
+  margin_right REAL DEFAULT 0,
+  margin_top REAL DEFAULT 0,
+  margin_bottom REAL DEFAULT 0,
+  default_text TEXT,
+  page_side TEXT DEFAULT 'лице',       -- лице | гръб | ляво | дясно
+  active INTEGER DEFAULT 1
+);
+
+CREATE TABLE IF NOT EXISTS list_submissions (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  kind TEXT NOT NULL,                  -- Списък-образец № 1 | № 2 | № 3
+  year_id INTEGER REFERENCES academic_years(id) ON DELETE SET NULL,
+  status TEXT DEFAULT 'чернова',       -- чернова | подаден | подписан
+  submitted_at TEXT,
+  signed_at TEXT,
+  note TEXT
+);
+
+-- ============================================================
 -- ИНДЕКСИ
 -- ============================================================
 CREATE INDEX IF NOT EXISTS idx_students_class ON students(class_id);
@@ -774,6 +864,20 @@ function migrateScheduleSlots() {
   db.pragma('foreign_keys = ON');
 }
 
+// Професионалните паралелки от видеото за списъка на професиите.
+function migrateClassProfessionFields() {
+  if (!db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='classes'").get()) return;
+  const cols = db.prepare('PRAGMA table_info(classes)').all().map((c) => c.name);
+  const add = {
+    profession_id: 'INTEGER REFERENCES professions(id) ON DELETE SET NULL',
+    specialty_id: 'INTEGER REFERENCES professions(id) ON DELETE SET NULL',
+    qualification_level: 'INTEGER',
+  };
+  Object.entries(add).forEach(([name, def]) => {
+    if (!cols.includes(name)) db.exec(`ALTER TABLE classes ADD COLUMN ${name} ${def}`);
+  });
+}
+
 // Празен статус при записване на ученик не бива да го „скрива“ от дневника.
 function migrateStudentStatuses() {
   if (!db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='students'").get()) return;
@@ -784,6 +888,7 @@ function migrateStudentStatuses() {
 function init() {
   db.exec(SCHEMA);
   migrateScheduleSlots();
+  migrateClassProfessionFields();
   migrateStudentStatuses();
 }
 

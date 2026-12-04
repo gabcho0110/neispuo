@@ -25,6 +25,7 @@ const TABS = [
   { key: 'controls', label: 'Контролни' },
   { key: 'individual', label: 'Индивидуална работа' },
   { key: 'schedule', label: 'Разписание' },
+  { key: 'hours', label: 'Хорариум' },
   { key: 'plan', label: 'Тематично разпределение' },
   { key: 'support', label: 'Подкрепа' },
   { key: 'sanctions', label: 'Санкции' },
@@ -43,6 +44,7 @@ export async function renderJournal(view, state) {
   const d = await api(`/journal?class_id=${classId}${subjectId ? `&subject_id=${subjectId}` : ''}`);
   if (!subjectId && d.subjects.length) subjectId = d.subjects[0].id;
   const full = subjectId ? await api(`/journal?class_id=${classId}&subject_id=${subjectId}`) : d;
+  const hours = await api(`/schedule/hours?class_id=${classId}`).catch(() => ({ weeks: 34, rows: [] }));
 
   const cls = full.class;
   const subject = full.subjects.find((s) => s.id === subjectId);
@@ -219,6 +221,23 @@ export async function renderJournal(view, state) {
         rows: full.schedule,
         empty: 'Няма разписание за паралелката.',
       }),
+    }),
+
+    hours: () => card({
+      title: `Хорариум – ${esc(cls.name)}`,
+      subtitle: `Седмичните часове се изчисляват от разписанието; годишният хорариум е по ${hours.weeks} учебни седмици.`,
+      body: `${note('Хорариумът е най-дясната колона в обобщението на учителите – данните се попълват автоматично от седмичното разписание.')}
+        ${dataTable({
+          columns: [
+            { key: 'teacher', label: 'Учител', render: (h) => esc(h.teacher_name || '—') },
+            { key: 'subject', label: 'Учебен предмет', render: (h) => esc(h.subject_name || '—') },
+            { key: 'weekly', label: 'Седмично (ч.)', cls: 'num', render: (h) => h.weekly_hours },
+            { key: 'annual', label: 'Годишно (ч.)', cls: 'num', render: (h) => h.annual_hours },
+            { key: 'classes', label: 'Паралелки', cls: 'num' },
+          ],
+          rows: hours.rows,
+          empty: 'Няма разпределени часове в разписанието.',
+        })}`,
     }),
 
     meetings: () => card({

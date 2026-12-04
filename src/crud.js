@@ -356,6 +356,7 @@ router.get('/ref/:key', (req, res) => {
     shifts: 'SELECT id, name AS label FROM shifts ORDER BY id',
     positions: 'SELECT id, name AS label FROM positions ORDER BY name',
     curricula: 'SELECT id, name AS label FROM curricula ORDER BY id DESC',
+    professions: 'SELECT id, name || COALESCE(\' — \' || code,\'\') AS label FROM professions ORDER BY name',
     users: 'SELECT id, full_name || \' (\' || username || \')\' AS label FROM users ORDER BY full_name',
     support_plans: "SELECT p.id, s.first_name || ' ' || s.last_name || ' — ' || p.kind AS label FROM support_plans p LEFT JOIN students s ON s.id = p.student_id ORDER BY p.id DESC",
     self_evaluations: "SELECT e.id, COALESCE(y.name,'') || ' — ' || e.status AS label FROM self_evaluations e LEFT JOIN academic_years y ON y.id = e.year_id",

@@ -106,6 +106,13 @@ const PERMISSIONS = {
   faq: { read: ALL_STAFF, write: DIR_SYS },
   system_notices: { read: ALL_STAFF, write: DIR_SYS },
   messages: { read: ALL_STAFF, write: ALL_STAFF },
+  physical_areas: { read: ALL_STAFF, write: ['director', 'deputy_admin'] },
+  textbooks: { read: ALL_STAFF, write: ['director', 'deputy_academic'] },
+  professions: { read: ALL_STAFF, write: ['director', 'deputy_academic'] },
+  document_requests: { read: ALL_STAFF, write: ['director', 'deputy_admin', 'admin_staff'] },
+  destruction_protocols: { read: ALL_STAFF, write: ['director', 'admin_staff'] },
+  print_templates: { read: ALL_STAFF, write: ['director', 'deputy_admin'] },
+  list_submissions: { read: ALL_STAFF, write: ['director', 'deputy_academic', 'admin_staff'] },
 };
 
 // ---------------------------------------------------------------- помощни
@@ -159,7 +166,7 @@ const RESOURCES = {
           LEFT JOIN curricula cu ON cu.id = t.plan_id
           LEFT JOIN staff st ON st.id = t.class_teacher_id`,
     columns: [col('name', 'Паралелка'), col('grade', 'Клас'), col('kind', 'Вид'), col('form', 'Форма'), col('profile', 'Профил'), col('teacher_name', 'Класен ръководител'), col('students_count', 'Ученици'), col('year_name', 'Учебна година')],
-    fields: [ref('year_id', 'Учебна година', 'academic_years', { required: true }), f('grade', 'Клас (8–12)', 'number', { required: true }), f('letter', 'Буква', 'text', { required: true }), f('name', 'Наименование (8А)', 'text'), sel('kind', 'Вид паралелка', ['общообразователна', 'профилирана', 'професионална', 'смесена']), sel('form', 'Форма на обучение', FORM_OPTIONS), f('profile', 'Профил'), ref('shift_id', 'Смяна', 'shifts'), ref('plan_id', 'Учебен план', 'curricula'), ref('class_teacher_id', 'Класен ръководител', 'staff'), f('room', 'Кабинет')],
+    fields: [ref('year_id', 'Учебна година', 'academic_years', { required: true }), f('grade', 'Клас (8–12)', 'number', { required: true }), f('letter', 'Буква', 'text', { required: true }), f('name', 'Наименование (8А)', 'text'), sel('kind', 'Вид паралелка', ['общообразователна', 'профилирана', 'професионална', 'смесена']), sel('form', 'Форма на обучение', FORM_OPTIONS), f('profile', 'Профил'), ref('profession_id', 'Професия', 'professions'), ref('specialty_id', 'Специалност', 'professions'), sel('qualification_level', 'Степен на професионална квалификация', [1, 2, 3]), ref('shift_id', 'Смяна', 'shifts'), ref('plan_id', 'Учебен план', 'curricula'), ref('class_teacher_id', 'Класен ръководител', 'staff'), f('room', 'Кабинет')],
     search: ['name', 'profile'], order: 't.year_id DESC, t.grade, t.letter', filters: [{ key: 'year_id', label: 'Учебна година', ref: 'academic_years' }, { key: 'form', label: 'Форма', options: FORM_OPTIONS }],
   },
   groups: {
@@ -496,6 +503,65 @@ const RESOURCES = {
     columns: [col('sent_at', 'Дата'), col('from_name', 'От'), col('to_name', 'До'), col('subject', 'Тема'), col('read_at', 'Прочетено')],
     fields: [ref('to_user_id', 'До', 'users', { required: true }), f('subject', 'Тема'), f('body', 'Съобщение', 'textarea', { required: true })],
     search: ['subject', 'body'], order: 't.id DESC',
+  },
+
+  // ==================== МОДУЛИ ПО ОФИЦИАЛНИТЕ ВИДЕА НА МОН ====================
+  physical_areas: {
+    label: 'Зони за спорт и плувни басейни', group: 'Физическа среда', icon: 'map',
+    sql: `SELECT t.*, CASE WHEN t.functioning = 1 THEN 'функционира' ELSE 'не функционира' END AS functioning_label
+          FROM physical_areas t`,
+    columns: [col('area_type', 'Вид зона'), col('building', 'Сграда'), col('name', 'Наименование'), col('area_sqm', 'Площ (м²)'), col('stage', 'Етап'), col('functioning_label', 'Състояние'), col('reason_not_functioning', 'Причина')],
+    fields: [sel('area_type', 'Вид зона', ['закрита зона за спорт', 'закрит плувен басейн', 'зала за спорт и музикални занимания', 'зала с плувен басейн'], { required: true }), f('building', 'Сграда'), f('name', 'Наименование', 'text', { required: true }), f('purpose', 'Предназначение'), f('area_sqm', 'Площ (м²)', 'number'), sel('stage', 'Етап на обучение', ['начален', 'прогимназиален', 'гимназиален', 'всички']), f('functioning', 'Функционира', 'checkbox', { default: true }), f('reason_not_functioning', 'Причина за нефункциониране'), f('note', 'Допълнителна информация', 'textarea')],
+    search: ['name', 'building', 'purpose'], order: 't.area_type, t.name',
+    filters: [{ key: 'area_type', label: 'Вид зона', options: ['закрита зона за спорт', 'закрит плувен басейн', 'зала за спорт и музикални занимания', 'зала с плувен басейн'] }, { key: 'functioning', label: 'Състояние', options: [{ value: 1, label: 'функционира' }, { value: 0, label: 'не функционира' }] }],
+  },
+  textbooks: {
+    label: 'Учебници', group: 'Учебници', icon: 'book',
+    sql: `SELECT t.*, s.name AS subject_name, (st.first_name || ' ' || st.last_name) AS teacher_name
+          FROM textbooks t LEFT JOIN subjects s ON s.id = t.subject_id LEFT JOIN staff st ON st.id = t.teacher_id`,
+    columns: [col('grade', 'Клас', { cls: 'num' }), col('subject_name', 'Предмет'), col('title', 'Учебник'), col('author', 'Автор'), col('publisher', 'Издателство'), col('publish_year', 'Година'), col('electronic', 'Електронен', { type: 'bool' })],
+    fields: [f('grade', 'Клас', 'number', { required: true }), ref('subject_id', 'Учебен предмет', 'subjects', { required: true }), f('title', 'Наименование на учебника', 'text', { required: true }), f('author', 'Автор'), f('publisher', 'Издателство'), f('publish_year', 'Година на издаване', 'number'), f('electronic', 'Електронно четим', 'checkbox'), ref('teacher_id', 'Преподавател', 'staff'), f('note', 'Бележка', 'textarea')],
+    search: ['title', 'author', 'publisher'], order: 't.grade, t.title',
+    filters: [{ key: 'grade', label: 'Клас', options: [1,2,3,4,5,6,7,8,9,10,11,12] }, { key: 'subject_id', label: 'Предмет', ref: 'subjects' }],
+  },
+  professions: {
+    label: 'Списък на професиите', group: 'Списък на професиите', icon: 'list',
+    sql: 'SELECT t.* FROM professions t',
+    columns: [col('code', 'Код'), col('name', 'Професия'), col('direction', 'Професионално направление'), col('level', 'Степен'), col('list_year', 'Списък от'), col('active', 'Активна', { type: 'bool' })],
+    fields: [f('code', 'Код'), f('name', 'Професия', 'text', { required: true }), f('direction', 'Професионално направление'), sel('level', 'Степен на професионална квалификация', [1, 2, 3], { help: 'Според списъка на професиите от 2024 г.' }), f('list_year', 'Списък от година', 'number', { default: 2024 }), f('active', 'Активна', 'checkbox', { default: true })],
+    search: ['code', 'name', 'direction'], order: 't.name',
+    filters: [{ key: 'level', label: 'Степен', options: [1, 2, 3] }, { key: 'list_year', label: 'Списък от', options: [2024, 2023] }],
+  },
+  document_requests: {
+    label: 'Заявки за документи', group: 'Документация', icon: 'file',
+    sql: `SELECT t.*, d.code AS register_code, c.name AS class_name FROM document_requests t
+          LEFT JOIN document_registers d ON d.id = t.register_id LEFT JOIN classes c ON c.id = t.class_id`,
+    columns: [col('request_no', 'Заявка №'), col('document_type', 'Документ'), col('register_code', 'Регистър'), col('class_name', 'Паралелка'), col('status', 'Статус'), col('submitted_at', 'Подадена')],
+    fields: [f('request_no', 'Заявка №'), f('document_type', 'Вид документ', 'text', { required: true }), ref('register_id', 'Регистър', 'document_registers'), ref('class_id', 'Паралелка', 'classes'), sel('status', 'Статус', ['чернова', 'подадена', 'одобрена', 'отхвърлена'], { default: 'чернова' }), f('submitted_at', 'Подадена на', 'date'), f('note', 'Бележка', 'textarea')],
+    search: ['request_no', 'document_type'], order: 't.id DESC',
+    filters: [{ key: 'status', label: 'Статус', options: ['чернова', 'подадена', 'одобрена', 'отхвърлена'] }],
+  },
+  destruction_protocols: {
+    label: 'Протоколи за унищожаване', group: 'Документация', icon: 'clipboard',
+    sql: `SELECT t.*, d.code AS register_code FROM destruction_protocols t LEFT JOIN document_registers d ON d.id = t.register_id`,
+    columns: [col('protocol_no', 'Протокол №'), col('date', 'Дата'), col('register_code', 'Регистър'), col('document_count', 'Документи'), col('reason', 'Основание')],
+    fields: [f('protocol_no', 'Протокол №'), f('date', 'Дата', 'date'), ref('register_id', 'Регистър', 'document_registers'), f('document_count', 'Брой документи', 'number'), f('reason', 'Основание'), f('note', 'Бележка', 'textarea')],
+    search: ['protocol_no', 'reason'], order: 't.date DESC, t.id DESC',
+  },
+  print_templates: {
+    label: 'Шаблони за печат', group: 'Документация', icon: 'layers',
+    sql: 'SELECT t.* FROM print_templates t',
+    columns: [col('name', 'Шаблон'), col('document_type', 'Документ'), col('form_code', 'Печатна форма'), col('page_side', 'Страница'), col('active', 'Активен', { type: 'bool' })],
+    fields: [f('name', 'Наименование на шаблона', 'text', { required: true }), f('document_type', 'Вид документ'), f('form_code', 'Печатна форма / издание на бланката'), f('font', 'Шрифт'), f('margin_left', 'Отляво (mm)', 'number'), f('margin_right', 'Отдясно (mm)', 'number'), f('margin_top', 'Отгоре (mm)', 'number'), f('margin_bottom', 'Отдолу (mm)', 'number'), sel('page_side', 'Страница', ['лице', 'гръб', 'ляво', 'дясно'], { default: 'лице' }), f('default_text', 'Текст по подразбиране', 'textarea'), f('active', 'Активен', 'checkbox', { default: true })],
+    search: ['name', 'document_type', 'form_code'], order: 't.name',
+  },
+  list_submissions: {
+    label: 'Подаване на списък-образци', group: 'Документация', icon: 'clipboard',
+    sql: `SELECT t.*, y.name AS year_name FROM list_submissions t LEFT JOIN academic_years y ON y.id = t.year_id`,
+    columns: [col('kind', 'Списък-образец'), col('year_name', 'Учебна година'), col('status', 'Статус'), col('submitted_at', 'Подаден'), col('signed_at', 'Подписан')],
+    fields: [sel('kind', 'Списък-образец', ['Списък-образец № 1', 'Списък-образец № 2', 'Списък-образец № 3'], { required: true }), ref('year_id', 'Учебна година', 'academic_years'), sel('status', 'Статус', ['чернова', 'подаден', 'подписан'], { default: 'чернова' }), f('submitted_at', 'Подаден на', 'date'), f('signed_at', 'Подписан на', 'date'), f('note', 'Бележка', 'textarea')],
+    search: ['kind'], order: 't.id DESC',
+    filters: [{ key: 'kind', label: 'Образец', options: ['Списък-образец № 1', 'Списък-образец № 2', 'Списък-образец № 3'] }, { key: 'status', label: 'Статус', options: ['чернова', 'подаден', 'подписан'] }],
   },
 };
 

@@ -114,8 +114,8 @@ export async function renderClassWorkspace(view, state) {
 // Класове 1–12, букви А–Г, вид паралелка, вид обучение и учебен план се избират
 // в edin red и се записват с един бутон „Запази“.
 async function renderCreateJournals(view, state, canWrite) {
-  const [classes, years, shifts, curricula] = await Promise.all([
-    api(q('classes')), api(q('academic_years')), api(q('shifts')), api(q('curricula')),
+  const [classes, years, shifts, curricula, professions] = await Promise.all([
+    api(q('classes')), api(q('academic_years')), api(q('shifts')), api(q('curricula')), api(q('professions')),
   ]);
   const existing = new Set(classes.rows.map((c) => `${c.grade}-${c.letter}`));
   const letters = ['А', 'Б', 'В', 'Г'];
@@ -133,7 +133,7 @@ async function renderCreateJournals(view, state, canWrite) {
 
   view.innerHTML = `${pageHead({
     title: 'Създай дневници',
-    subtitle: 'Изберете класовете, за които да се създадат дневници, и задайте parametrite наведнъж.',
+    subtitle: 'Изберете класовете, за които да се създадат дневници, и задайте параметрите наведнъж.',
     context: `<span class="wk-tag">Учебна година <b>${esc(year?.name || '—')}</b></span>
       <span class="wk-tag">Вече създадени <b>${classes.rows.length}</b></span>`,
     actions: `<button class="wk-btn primary" type="button" data-a="bulk-save">${icon('check')}Запази</button>
@@ -147,6 +147,7 @@ async function renderCreateJournals(view, state, canWrite) {
         <thead><tr>
           <th style="width:34px"></th><th>Клас</th><th style="width:110px">Брой часове</th>
           <th>Вид на паралелката</th><th>Вид на обучение</th><th>Наименование на учебния план</th>
+          <th>Професия</th><th>Специалност</th><th>Степен</th>
         </tr></thead>
         <tbody>${rows.map((r) => `<tr data-row="${r.grade}-${r.letter}">
           <td><input type="checkbox" data-sel ${r.done ? 'disabled' : ''}></td>
@@ -155,6 +156,9 @@ async function renderCreateJournals(view, state, canWrite) {
           <td><select data-kind ${r.done ? 'disabled' : ''}>${kinds.map((k) => `<option>${k}</option>`).join('')}</select></td>
           <td><select data-form ${r.done ? 'disabled' : ''}>${forms.map((f) => `<option>${f}</option>`).join('')}</select></td>
           <td><select data-plan ${r.done ? 'disabled' : ''}><option value="">—</option>${opts(curricula.rows, '')}</select></td>
+          <td><select data-profession ${r.done ? 'disabled' : ''}><option value="">—</option>${opts(professions.rows, '')}</select></td>
+          <td><select data-specialty ${r.done ? 'disabled' : ''}><option value="">—</option>${opts(professions.rows, '')}</select></td>
+          <td><select data-level ${r.done ? 'disabled' : ''}><option value="">—</option><option>1</option><option>2</option><option>3</option></select></td>
         </tr>`).join('')}</tbody>
       </table></div>`,
   })}`;
@@ -171,6 +175,9 @@ async function renderCreateJournals(view, state, canWrite) {
           kind: tr.querySelector('[data-kind]').value,
           form: tr.querySelector('[data-form]').value,
           plan_id: tr.querySelector('[data-plan]').value || null,
+          profession_id: tr.querySelector('[data-profession]').value || null,
+          specialty_id: tr.querySelector('[data-specialty]').value || null,
+          qualification_level: tr.querySelector('[data-level]').value || null,
           hours: Number(tr.querySelector('[data-hours]').value) || 0,
         };
       });

@@ -140,6 +140,8 @@ router.post('/schedule/week', auth.requirePermission('schedule', 'write'), (req,
 // Хорариуми – разпределение на учителите по предмети и часове
 router.get('/schedule/hours', auth.requirePermission('schedule'), (req, res) => {
   const weeks = 34;
+  const classId = Number(req.query.class_id);
+  const where = classId ? 'WHERE ss.class_id = ?' : '';
   const rows = db
     .prepare(
       `SELECT st.id AS teacher_id, (st.first_name || ' ' || st.last_name) AS teacher_name,
@@ -149,11 +151,12 @@ router.get('/schedule/hours', auth.requirePermission('schedule'), (req, res) => 
        FROM schedule_slots ss
        JOIN staff st ON st.id = ss.teacher_id
        JOIN subjects s ON s.id = ss.subject_id
+       ${where}
        GROUP BY st.id, s.id
        ORDER BY teacher_name, subject_name`
     )
-    .all();
-  res.json({ weeks, rows });
+    .all(...(classId ? [classId] : []));
+  res.json({ weeks, class_id: classId || null, rows });
 });
 
 // =============================================================== електронен дневник
@@ -1165,8 +1168,9 @@ router.post('/classes/bulk', auth.requirePermission('classes', 'write'), (req, r
   if (!selected.length) return res.status(400).json({ error: 'Не е избран нито един клас.' });
 
   const ins = db.prepare(`INSERT OR IGNORE INTO classes
-    (year_id, grade, letter, name, kind, form, profile, shift_id, plan_id, status)
-    VALUES (?,?,?,?,?,?,?,?,?,'активна')`);
+    (year_id, grade, letter, name, kind, form, profile, shift_id, plan_id,
+     profession_id, specialty_id, qualification_level, status)
+    VALUES (?,?,?,?,?,?,?,?,?,?,?,?,'активна')`);
   const created = [];
   const skipped = [];
   const tx = db.transaction(() => {
@@ -1181,6 +1185,9 @@ router.post('/classes/bulk', auth.requirePermission('classes', 'write'), (req, r
         r.profile ? String(r.profile) : null,
         r.shift_id ? Number(r.shift_id) : null,
         r.plan_id ? Number(r.plan_id) : null,
+        r.profession_id ? Number(r.profession_id) : null,
+        r.specialty_id ? Number(r.specialty_id) : null,
+        r.qualification_level ? Number(r.qualification_level) : null,
       );
       if (info.changes) created.push({ grade, letter, name });
       else skipped.push({ grade, letter, name, reason: 'вече съществува' });
