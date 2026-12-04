@@ -384,6 +384,10 @@ router.post('/admin/restore', auth.requireRole('sysadmin'), (req, res) => {
       });
     })();
     db.pragma('foreign_keys = ON');
+    // Стари копия могат да съдържат ученици с празен статус – нормализирай ги,
+    // за да се появяват веднага в дневника на паралелката.
+    db.prepare("UPDATE students SET status = 'записан' WHERE class_id IS NOT NULL AND (status IS NULL OR TRIM(status) = '')")
+      .run();
     audit(req, 'import', 'database', null, { tables: tables.length });
     res.json({ ok: true, restored_tables: tables.length });
   } catch (e) {
