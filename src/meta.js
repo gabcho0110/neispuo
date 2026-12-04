@@ -433,9 +433,12 @@ const RESOURCES = {
   // ============ АДМИНИСТРАЦИЯ ============
   users: {
     label: 'Потребители', group: 'Администрация', icon: 'key',
-    sql: 'SELECT t.id, t.username, t.full_name, t.email, t.role, t.active, t.created_at, t.last_login_at, t.staff_id, t.student_id, t.parent_id FROM users t',
-    columns: [col('username', 'Потребителско име'), col('full_name', 'Име'), col('role', 'Роля'), col('email', 'Електронна поща'), col('active', 'Активен', { type: 'bool' }), col('last_login_at', 'Последен вход')],
-    fields: [f('username', 'Потребителско име', 'text', { required: true }), f('full_name', 'Име', 'text', { required: true }), f('email', 'Електронна поща'), sel('role', 'Роля', Object.keys(ROLES)), ref('staff_id', 'Служител', 'staff'), ref('student_id', 'Ученик', 'students'), ref('parent_id', 'Родител', 'parents'), { key: 'active', label: 'Активен', type: 'checkbox', default: true }, f('password', 'Парола', 'password', { help: 'Минимум 8 символа. При редакция оставете празно, за да запазите текущата парола.' })],
+    sql: `SELECT t.id, t.username, t.full_name, t.email, t.role, t.active, t.created_at, t.last_login_at,
+            t.staff_id, t.student_id, t.parent_id,
+            (SELECT group_concat(ur.role, ', ') FROM user_roles ur WHERE ur.user_id = t.id) AS roles
+          FROM users t`,
+    columns: [col('username', 'Потребителско име'), col('full_name', 'Име'), col('role', 'Основна роля'), col('roles', 'Роли'), col('email', 'Електронна поща'), col('active', 'Активен', { type: 'bool' }), col('last_login_at', 'Последен вход')],
+    fields: [f('username', 'Потребителско име', 'text', { required: true }), f('full_name', 'Име', 'text', { required: true }), f('email', 'Електронна поща'), sel('role', 'Основна роля', Object.keys(ROLES)), { key: 'roles', label: 'Допълнителни роли', type: 'multi', options: Object.keys(ROLES), span: 2, help: 'Могат да се изберат няколко роли – например учител и класен ръководител. Основната роля винаги се добавя.' }, ref('staff_id', 'Служител', 'staff'), ref('student_id', 'Ученик', 'students'), ref('parent_id', 'Родител', 'parents'), { key: 'active', label: 'Активен', type: 'checkbox', default: true }, f('password', 'Парола', 'password', { help: 'Минимум 8 символа. При редакция оставете празно, за да запазите текущата парола.' })],
     search: ['username', 'full_name'], order: 't.role, t.username', filters: [{ key: 'role', label: 'Роля', options: Object.keys(ROLES) }, { key: 'active', label: 'Активен', options: [{ value: 1, label: 'да' }, { value: 0, label: 'не' }] }],
     noDelete: true,
   },

@@ -1,6 +1,10 @@
 :root {
-  --navy: #10233f;
-  --navy-2: #16314f;
+  /* Цветове по официалните обучаващи видеа на МОН за НЕИСПУО */
+  --navy: #1b2560;
+  --navy-2: #232f79;
+  --purple: #5b4fc4;
+  --purple-2: #4a3fae;
+  --purple-soft: #eeecfb;
   --blue: #1f5f9e;
   --blue-2: #2f7cc4;
   --blue-soft: #e8f0f9;
@@ -153,8 +157,8 @@ input[type=checkbox] { width: 16px; height: 16px; accent-color: var(--blue); }
 }
 .btn:hover { background: #f5f8fc; border-color: #b9c6d6; }
 .btn:active { transform: translateY(1px); }
-.btn-primary { background: var(--blue); border-color: var(--blue); color: #fff; }
-.btn-primary:hover { background: #1a5289; border-color: #1a5289; }
+.btn-primary { background: var(--purple); border-color: var(--purple); color: #fff; }
+.btn-primary:hover { background: var(--purple-2); border-color: var(--purple-2); }
 .btn-danger { background: #fff; border-color: #e6b4b0; color: var(--red); }
 .btn-danger:hover { background: var(--red-soft); }
 .btn-ghost { border-color: transparent; background: transparent; }
@@ -210,7 +214,7 @@ input[type=checkbox] { width: 16px; height: 16px; accent-color: var(--blue); }
   margin-bottom: 1px;
 }
 .nav a:hover { background: rgba(255,255,255,.07); color: #fff; text-decoration: none; }
-.nav a.active { background: var(--blue); color: #fff; box-shadow: inset 0 0 0 1px rgba(255,255,255,.08); }
+.nav a.active { background: var(--purple); color: #fff; box-shadow: inset 0 0 0 1px rgba(255,255,255,.08); }
 .nav a svg { width: 15px; height: 15px; opacity: .85; flex: none; }
 .nav .badge-dot { margin-left: auto; background: #e7c66a; color: #2b2205; font-size: 10px; font-weight: 700; border-radius: 9px; padding: 0 5px; }
 
@@ -473,8 +477,17 @@ table.data .num { text-align: right; font-variant-numeric: tabular-nums; }
   border-radius:7px; padding:7px 11px; font-size:12.5px; font-weight:600; cursor:pointer; white-space:nowrap; }
 .wk-btn:hover { border-color:var(--blue-2); color:var(--blue); text-decoration:none; }
 .wk-btn svg { width:14px; height:14px; }
-.wk-btn.primary { background:var(--blue); border-color:var(--blue); color:#fff; }
-.wk-btn.primary:hover { background:#1a548c; color:#fff; }
+.wk-btn.primary { background:var(--purple); border-color:var(--purple); color:#fff; }
+.wk-btn.primary:hover { background:var(--purple-2); color:#fff; }
+/* Масова таблица „Създай дневници“ – по видеото на МОН */
+.wk-create-table { width:100%; border-collapse:collapse; font-size:12.5px; }
+.wk-create-table th { text-align:left; color:var(--muted); font-weight:600; font-size:11px; text-transform:uppercase;
+  letter-spacing:.06em; padding:9px 10px; border-bottom:1px solid var(--line); background:#fafbfd; }
+.wk-create-table td { padding:8px 10px; border-bottom:1px solid var(--line-2); }
+.wk-create-table tr:hover td { background:#fafbff; }
+.wk-create-table select, .wk-create-table input[type="text"], .wk-create-table input[type="number"] {
+  width:100%; padding:5px 7px; border:1px solid var(--line); border-radius:5px; background:#fff; color:var(--text); font-size:12px; }
+.wk-create-table input[type="checkbox"] { width:15px; height:15px; accent-color:var(--purple); }
 .wk-btn.danger { color:var(--red); border-color:#edc9c6; }
 .wk-btn.ghost { border-color:transparent; background:transparent; color:var(--muted); }
 .wk-btn.sm { padding:5px 9px; font-size:12px; }
@@ -546,6 +559,14 @@ table.data .num { text-align: right; font-variant-numeric: tabular-nums; }
 .wk-grade-picker label:has(input:checked) { box-shadow:0 0 0 3px var(--blue-soft); }
 .wk-sep { height:1px; background:var(--line-2); margin:14px 0; }
 .wk-inline { display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
+.wk-week-grid { display:grid; grid-template-columns:46px repeat(5,minmax(150px,1fr)); gap:6px; overflow:auto; }
+.wk-week-head { background:#f8fafc; border:1px solid var(--line); border-radius:5px; padding:6px 5px; font-size:11px; font-weight:700; color:#58708b; text-align:center; }
+.wk-week-head.wk-center { align-self:center; }
+.wk-week-cell { border:1px solid var(--line); border-radius:5px; padding:4px; min-height:74px; }
+.wk-slot-row { margin-bottom:4px; padding-bottom:4px; border-bottom:1px dashed var(--line-2); }
+.wk-slot-row:last-child { margin-bottom:0; padding-bottom:0; border-bottom:0; }
+.wk-slot-row select, .wk-slot-row input { width:100%; padding:4px 5px; border:1px solid var(--line); border-radius:4px; font-size:11px; margin-bottom:3px; background:#fff; color:var(--text); }
+.wk-slot-row input { margin-bottom:0; }
 
 @media print {
   .sidebar, .topbar, .page-head .actions, .toolbar, .pager, .tabs, .wk-actions, .wk-toolbar, .wk-tabs { display: none !important; }

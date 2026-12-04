@@ -12,19 +12,22 @@ const params = () => new URLSearchParams(location.hash.split('?')[1] || '');
 const today = () => new Date().toISOString().slice(0, 10);
 let rememberedTab = 'grades';
 
+// Ред и наименования според официалните обучаващи видеа на МОН за НЕИСПУО:
+// Оценки · Отсъствия · Теми · Отзиви · Резултати · Срещи с родители ·
+// Контролни · Индивидуална работа · Разписание · Общ. панел на учители ...
 const TABS = [
   { key: 'grades', label: 'Оценки' },
   { key: 'absences', label: 'Отсъствия' },
   { key: 'topics', label: 'Теми' },
   { key: 'reviews', label: 'Отзиви' },
-  { key: 'schedule', label: 'Разписание' },
+  { key: 'results', label: 'Резултати' },
   { key: 'meetings', label: 'Срещи с родители' },
-  { key: 'individual', label: 'Индивидуална работа' },
   { key: 'controls', label: 'Контролни' },
-  { key: 'sanctions', label: 'Санкции' },
+  { key: 'individual', label: 'Индивидуална работа' },
+  { key: 'schedule', label: 'Разписание' },
   { key: 'plan', label: 'Тематично разпределение' },
   { key: 'support', label: 'Подкрепа' },
-  { key: 'results', label: 'Резултати' },
+  { key: 'sanctions', label: 'Санкции' },
   { key: 'corrections', label: 'Поправки' },
 ];
 

@@ -108,6 +108,54 @@ router.get('/dashboard', auth.requirePermission('dashboard'), (req, res) => {
   res.json({ stats, byClass, year, obrazec, termProgress, notices, recent });
 });
 
+// =============================================================== седмично разписание
+// Запазване на цяло седмично разписание на паралелка (5 дни × часове,
+// възможни два предмета в един час – „+“ в ръководството на НЕИСПУО).
+router.post('/schedule/week', auth.requirePermission('schedule', 'write'), (req, res) => {
+  const { class_id, year_id, term_id, cells } = req.body || {};
+  if (!class_id || !Array.isArray(cells)) return res.status(400).json({ error: 'Липсва паралелка или разписание.' });
+  const y = Number(year_id) || (currentYear() && currentYear().id);
+  if (!y) return res.status(400).json({ error: 'Няма активна учебна година.' });
+  let saved = 0;
+  db.transaction(() => {
+    db.prepare('DELETE FROM schedule_slots WHERE class_id = ? AND year_id = ?').run(class_id, y);
+    const ins = db.prepare(
+      `INSERT INTO schedule_slots (year_id, term_id, class_id, subject_id, teacher_id, day_of_week, period_no, room, kind)
+       VALUES (?,?,?,?,?,?,?,?,?)`
+    );
+    cells.forEach((c) => {
+      const day = Number(c.day_of_week);
+      const period = Number(c.period_no);
+      const subject = Number(c.subject_id);
+      if (!day || !period || !subject) return;
+      ins.run(y, term_id || null, class_id, subject, c.teacher_id ? Number(c.teacher_id) : null,
+        day, period, c.room || null, c.kind || 'редовен');
+      saved += 1;
+    });
+  })();
+  audit(req, 'update', 'schedule', class_id, { slots: saved });
+  res.json({ ok: true, slots: saved });
+});
+
+// Хорариуми – разпределение на учителите по предмети и часове
+router.get('/schedule/hours', auth.requirePermission('schedule'), (req, res) => {
+  const weeks = 34;
+  const rows = db
+    .prepare(
+      `SELECT st.id AS teacher_id, (st.first_name || ' ' || st.last_name) AS teacher_name,
+              s.id AS subject_id, s.name AS subject_name,
+              COUNT(*) AS weekly_hours, COUNT(*) * ${weeks} AS annual_hours,
+              COUNT(DISTINCT ss.class_id) AS classes
+       FROM schedule_slots ss
+       JOIN staff st ON st.id = ss.teacher_id
+       JOIN subjects s ON s.id = ss.subject_id
+       GROUP BY st.id, s.id
+       ORDER BY teacher_name, subject_name`
+    )
+    .all();
+  res.json({ weeks, rows });
+});
+
 // =============================================================== електронен дневник
 router.get('/journal', auth.requirePermission('lessons'), (req, res) => {
   const classId = Number(req.query.class_id);
@@ -1099,6 +1147,44 @@ router.get('/admin/backup', auth.requireRole('sysadmin'), async (req, res) => {
     console.error('backup failed', e);
     res.status(500).json({ error: 'Резервното копие не може да бъде създадено.' });
   }
+});
+
+// Масово създаване на дневници („Създай дневници“) – по логиката от обучаващите
+// видеа на МОН: избират се класове от таблица и се създават паралелки наведнъж.
+router.post('/classes/bulk', auth.requirePermission('classes', 'write'), (req, res) => {
+  const y = currentYear();
+  if (!y) return res.status(400).json({ error: 'Няма активна учебна година.' });
+  const rows = Array.isArray(req.body && req.body.rows) ? req.body.rows : [];
+  // frontend-ът изпраща само избраните редове; поддържаме и изричен флаг selected
+  const selected = rows.filter((r) => r && Number(r.grade)
+    && (!('selected' in r) || r.selected === true || r.selected === 'true' || r.selected === 1));
+  if (!selected.length) return res.status(400).json({ error: 'Не е избран нито един клас.' });
+
+  const ins = db.prepare(`INSERT OR IGNORE INTO classes
+    (year_id, grade, letter, name, kind, form, profile, shift_id, plan_id, status)
+    VALUES (?,?,?,?,?,?,?,?,?,'активна')`);
+  const created = [];
+  const skipped = [];
+  const tx = db.transaction(() => {
+    selected.forEach((r) => {
+      const grade = Number(r.grade);
+      const letter = String(r.letter || '').trim() || 'А';
+      const name = String(r.name || '').trim() || `${grade}${letter}`;
+      const info = ins.run(
+        y.id, grade, letter, name,
+        String(r.kind || 'общообразователна'),
+        String(r.form || 'дневна'),
+        r.profile ? String(r.profile) : null,
+        r.shift_id ? Number(r.shift_id) : null,
+        r.plan_id ? Number(r.plan_id) : null,
+      );
+      if (info.changes) created.push({ grade, letter, name });
+      else skipped.push({ grade, letter, name, reason: 'вече съществува' });
+    });
+  });
+  tx();
+  audit(req, 'create', 'classes_bulk', null, { created: created.length, skipped: skipped.length });
+  res.json({ ok: true, created, skipped });
 });
 
 router.get('/audit', auth.requirePermission('audit_log'), (req, res) => {

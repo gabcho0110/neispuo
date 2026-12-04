@@ -3,7 +3,7 @@
 const express = require('express');
 const { db, audit, currentYear } = require('./db');
 const { RESOURCES, ROLES } = require('./meta');
-const { can } = require('./auth');
+const { canAny } = require('./auth');
 
 const router = express.Router();
 
@@ -140,6 +140,7 @@ const hooks = {
       }
       data.password_hash = require('./auth').hashPassword(password);
       delete data.password;
+      delete data.roles;
       if (data.role && !ROLES[data.role]) throw new Error('Невалидна роля.');
       if (data.active === undefined || data.active === null) data.active = 1;
     },
@@ -151,11 +152,21 @@ const hooks = {
         data.password_hash = require('./auth').hashPassword(req.body.password);
       }
       delete data.password;
+      delete data.roles;
       if (data.active === 0 && String(before.id) === String(req.user.id)) {
         throw new Error('Не можете да деактивирате собствения си профил.');
       }
     },
     afterWrite(row, req, action) {
+      // основната роля винаги е част от проекта, допълнителните се пазят в user_roles
+      const raw = req.body && req.body.roles;
+      const roles = raw === undefined
+        ? db.prepare('SELECT role FROM user_roles WHERE user_id = ?').all(row.id).map((r) => r.role)
+        : (Array.isArray(raw) ? raw : String(raw).split(',')).map((r) => String(r).trim()).filter((r) => ROLES[r]);
+      if (!roles.includes(row.role)) roles.push(row.role);
+      db.prepare('DELETE FROM user_roles WHERE user_id = ?').run(row.id);
+      const ins = db.prepare('INSERT OR IGNORE INTO user_roles (user_id, role) VALUES (?,?)');
+      roles.forEach((r) => ins.run(row.id, r));
       if (action === 'update' && row.active === 0) {
         db.prepare('DELETE FROM sessions WHERE user_id = ?').run(row.id);
       }
@@ -298,7 +309,7 @@ function canEditJournal(req, row, kind) {
 router.get('/meta', (req, res) => {
   const user = req.user;
   const list = Object.entries(RESOURCES)
-    .filter(([key]) => can(user.role, key, 'read') || can(user.role, key, 'write'))
+    .filter(([key]) => canAny(user, key, 'read') || canAny(user, key, 'write'))
     .map(([key, r]) => ({
       key,
       label: r.label,
@@ -315,7 +326,7 @@ router.get('/meta', (req, res) => {
         default: fld.default,
       })),
       filters: r.filters || [],
-      canWrite: can(user.role, key, 'write') && !r.readOnly,
+      canWrite: canAny(user, key, 'write') && !r.readOnly,
     }));
   res.json({ resources: list, roles: ROLES });
 });
@@ -350,7 +361,7 @@ router.get('/:resource', (req, res, next) => {
   const key = req.params.resource;
   const resource = RESOURCES[key];
   if (!resource) return next();
-  if (!can(req.user.role, key, 'read') && !can(req.user.role, key, 'write')) {
+  if (!canAny(req.user, key, 'read') && !canAny(req.user, key, 'write')) {
     return res.status(403).json({ error: 'Нямате права за този регистър.' });
   }
 
@@ -382,7 +393,7 @@ router.get('/:resource/:id', (req, res, next) => {
   const key = req.params.resource;
   const resource = RESOURCES[key];
   if (!resource) return next();
-  if (!can(req.user.role, key, 'read') && !can(req.user.role, key, 'write')) {
+  if (!canAny(req.user, key, 'read') && !canAny(req.user, key, 'write')) {
     return res.status(403).json({ error: 'Нямате права.' });
   }
   const row = db.prepare(`${resource.sql} WHERE t.id = ?`).get(req.params.id);
@@ -394,7 +405,7 @@ router.post('/:resource', (req, res, next) => {
   const key = req.params.resource;
   const resource = RESOURCES[key];
   if (!resource) return next();
-  if (!can(req.user.role, key, 'write') || resource.readOnly) {
+  if (!canAny(req.user, key, 'write') || resource.readOnly) {
     return res.status(403).json({ error: 'Нямате права за въвеждане.' });
   }
   const table = tableOf(resource);
@@ -426,7 +437,7 @@ router.put('/:resource/:id', (req, res, next) => {
   const key = req.params.resource;
   const resource = RESOURCES[key];
   if (!resource) return next();
-  if (!can(req.user.role, key, 'write') || resource.readOnly) {
+  if (!canAny(req.user, key, 'write') || resource.readOnly) {
     return res.status(403).json({ error: 'Нямате права за редакция.' });
   }
   const table = tableOf(resource);
@@ -471,7 +482,7 @@ router.delete('/:resource/:id', (req, res, next) => {
   const key = req.params.resource;
   const resource = RESOURCES[key];
   if (!resource) return next();
-  if (!can(req.user.role, key, 'write') || resource.readOnly) {
+  if (!canAny(req.user, key, 'write') || resource.readOnly) {
     return res.status(403).json({ error: 'Нямате права за изтриване.' });
   }
   if (resource.noDelete) {

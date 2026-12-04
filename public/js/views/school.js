@@ -30,6 +30,7 @@ export async function renderClassWorkspace(view, state) {
   const id = Number(hashQ.get('id'));
   const canWrite = state.user.can_write.includes('classes') || state.user.role === 'sysadmin';
 
+  if (hashQ.get('create') === '1') return renderCreateJournals(view, state, canWrite);
   if (id) return renderClassDetail(view, state, id, canWrite);
 
   const rows = (await api(q('classes'))).rows;
@@ -41,7 +42,7 @@ export async function renderClassWorkspace(view, state) {
     subtitle: 'Създаване, настройване, проверка и приключване на дневниците',
     context: `<span class="wk-tag">Дневници <b>${rows.length}</b></span>
       <span class="wk-tag">Приключени <b>${rows.filter((r) => r.status === 'приключен').length}</b></span>`,
-    actions: canWrite ? btn('Създай дневници', { iconName: 'plus', tone: 'primary', attrs: 'data-a="class-new"' }) : '',
+    actions: canWrite ? `<a class="wk-btn primary" href="#/r/classes?create=1">${icon('plus')}Създай дневници</a>` : '',
   });
 
   view.innerHTML = `${head}
@@ -93,13 +94,9 @@ export async function renderClassWorkspace(view, state) {
   body.innerHTML = activeTab === 'close' ? close() : list();
   wireTabs(view, (key) => { body.innerHTML = key === 'close' ? close() : list(); });
 
-  body.addEventListener('click', async (e) => {
+  view.onclick = async (e) => {
     const el = e.target.closest('[data-a]');
     if (!el) return;
-    if (el.dataset.a === 'class-new') {
-      const r = await refs('academic_years', 'staff', 'shifts', 'curricula');
-      classModal(r, view, state);
-    }
     if (el.dataset.a === 'close-save') {
       const chosen = Array.from(body.querySelectorAll('[data-close]'));
       try {
@@ -110,29 +107,85 @@ export async function renderClassWorkspace(view, state) {
         renderClassWorkspace(view, state);
       } catch (err) { toast(err.message, 'error'); }
     }
-  });
+};
 }
 
-function classModal(r, view, state) {
-  modal({
+// Масово създаване на дневници – таблицата от обучаващото видео на МОН.
+// Класове 1–12, букви А–Г, вид паралелка, вид обучение и учебен план се избират
+// в edin red и се записват с един бутон „Запази“.
+async function renderCreateJournals(view, state, canWrite) {
+  const [classes, years, shifts, curricula] = await Promise.all([
+    api(q('classes')), api(q('academic_years')), api(q('shifts')), api(q('curricula')),
+  ]);
+  const existing = new Set(classes.rows.map((c) => `${c.grade}-${c.letter}`));
+  const letters = ['А', 'Б', 'В', 'Г'];
+  const kinds = ['общообразователна', 'професионална'];
+  const forms = ['дневна', 'вечерна', 'задочна', 'индивидуална', 'комбинирана'];
+  const year = years.rows.find((y) => y.is_current) || years.rows[0];
+
+  const rows = [];
+  for (let grade = 1; grade <= 12; grade += 1) {
+    letters.forEach((letter) => {
+      const done = existing.has(`${grade}-${letter}`);
+      rows.push({ grade, letter, name: `${grade}${letter}`, done });
+    });
+  }
+
+  view.innerHTML = `${pageHead({
     title: 'Създай дневници',
-    body: `<div class="form-grid">
-      <label class="field"><span>Учебна година</span><select name="year_id">${opts(r.academic_years, r.academic_years[0]?.id)}</select></label>
-      <label class="field"><span>Клас</span><input type="number" name="grade" value="8" min="1" max="12"></label>
-      <label class="field"><span>Буква</span><input name="letter" value="А" required></label>
-      <label class="field"><span>Наименование</span><input name="name" placeholder="8А"></label>
-      <label class="field"><span>Форма на обучение</span><select name="form">${['дневна', 'вечерна', 'задочна', 'индивидуална', 'комбинирана'].map((f) => `<option>${f}</option>`).join('')}</select></label>
-      <label class="field"><span>Смяна</span><select name="shift_id"><option value="">—</option>${opts(r.shifts, '')}</select></label>
-      <label class="field"><span>Класен ръководител</span><select name="class_teacher_id"><option value="">—</option>${staffOpts(r.staff)}</select></label>
-      <label class="field"><span>Учебен план</span><select name="plan_id"><option value="">—</option>${opts(r.curricula, '')}</select></label>
-    </div>`,
-    submitText: 'Запази',
-    onSubmit: async (v) => {
-      await api('/classes', { method: 'POST', body: { ...v, grade: Number(v.grade), year_id: Number(v.year_id), status: 'активна' } });
-      toast('Дневникът е създаден.', 'ok');
+    subtitle: 'Изберете класовете, за които да се създадат дневници, и задайте parametrite наведнъж.',
+    context: `<span class="wk-tag">Учебна година <b>${esc(year?.name || '—')}</b></span>
+      <span class="wk-tag">Вече създадени <b>${classes.rows.length}</b></span>`,
+    actions: `<button class="wk-btn primary" type="button" data-a="bulk-save">${icon('check')}Запази</button>
+      <a class="wk-btn" href="#/r/classes">← Назад</a>`,
+  })}
+  ${card({
+    title: 'Паралелки за създаване',
+    subtitle: 'Отбележете класовете. Вече създадените са изключени от избора.',
+    body: `${note('Дневниците се създават за активната учебна година. След създаване може да редактирате класния ръководител и останалите данни от картата на паралелката.', 'info')}
+      <div class="wk-table-wrap"><table class="wk-create-table">
+        <thead><tr>
+          <th style="width:34px"></th><th>Клас</th><th style="width:110px">Брой часове</th>
+          <th>Вид на паралелката</th><th>Вид на обучение</th><th>Наименование на учебния план</th>
+        </tr></thead>
+        <tbody>${rows.map((r) => `<tr data-row="${r.grade}-${r.letter}">
+          <td><input type="checkbox" data-sel ${r.done ? 'disabled' : ''}></td>
+          <td><b>${r.grade}${r.letter}</b>${r.done ? ' <span class="wk-badge good">съществува</span>' : ''}</td>
+          <td><input type="number" data-hours value="0" min="0" ${r.done ? 'disabled' : ''}></td>
+          <td><select data-kind ${r.done ? 'disabled' : ''}>${kinds.map((k) => `<option>${k}</option>`).join('')}</select></td>
+          <td><select data-form ${r.done ? 'disabled' : ''}>${forms.map((f) => `<option>${f}</option>`).join('')}</select></td>
+          <td><select data-plan ${r.done ? 'disabled' : ''}><option value="">—</option>${opts(curricula.rows, '')}</select></td>
+        </tr>`).join('')}</tbody>
+      </table></div>`,
+  })}`;
+
+  view.onclick = async (e) => {
+    const el = e.target.closest('[data-a="bulk-save"]');
+    if (!el || !canWrite) return;
+    const selected = Array.from(view.querySelectorAll('tr[data-row]'))
+      .filter((tr) => tr.querySelector('[data-sel]')?.checked && !tr.querySelector('[data-sel]')?.disabled)
+      .map((tr) => {
+        const [grade, letter] = tr.dataset.row.split('-');
+        return {
+          grade: Number(grade), letter,
+          kind: tr.querySelector('[data-kind]').value,
+          form: tr.querySelector('[data-form]').value,
+          plan_id: tr.querySelector('[data-plan]').value || null,
+          hours: Number(tr.querySelector('[data-hours]').value) || 0,
+        };
+      });
+    if (!selected.length) return toast('Изберете поне един клас.', 'error');
+    el.disabled = true;
+    try {
+      const res = await api('/classes/bulk', { method: 'POST', body: { rows: selected } });
+      toast(`Създадени са ${res.created.length} дневника${res.skipped.length ? `, пропуснати ${res.skipped.length}` : ''}.`, 'ok');
+      location.hash = '#/r/classes';
       renderClassWorkspace(view, state);
-    },
-  });
+    } catch (err) {
+      toast(err.message, 'error');
+      el.disabled = false;
+    }
+  };
 }
 
 async function renderClassDetail(view, state, id, canWrite) {
@@ -348,37 +401,60 @@ export async function renderCurriculumWorkspace(view, state) {
 
 // =============================================================== РАЗПИСАНИЕ
 export async function renderScheduleWorkspace(view, state) {
-  const [slots, classes, subjects, staff, shifts, days] = await Promise.all([
+  const [slots, classes, subjects, staff, shifts, days, hours] = await Promise.all([
     api(q('schedule')), api(q('classes')), api(q('subjects')), api(q('staff')),
-    api(q('shifts')), api(q('non_school_days')),
+    api(q('shifts')), api(q('non_school_days')), api('/schedule/hours'),
   ]);
-  const canWrite = state.user.can_write.includes('schedule') || state.user.role === 'sysadmin';
+  const writable = state.user.can_write.includes('schedule') || (state.user.roles || [state.user.role]).includes('sysadmin');
   const daysNames = ['', 'Понеделник', 'Вторник', 'Сряда', 'Четвъртък', 'Петък'];
-  const maxPeriod = Math.max(7, ...slots.rows.map((s) => s.period_no || 0));
-
-  const gridRows = Array.from({ length: maxPeriod }, (_, i) => {
-    const n = i + 1;
-    return { n, cells: daysNames.slice(1).map((_, di) => slots.rows.filter((s) => s.period_no === n && s.day_of_week === di + 1)) };
-  });
+  let classId = Number(new URLSearchParams(location.hash.split('?')[1] || '').get('class')) || classes.rows[0]?.id || 0;
+  const classSlots = slots.rows.filter((s) => s.class_id === classId);
+  const periods = 8;
 
   view.innerHTML = `${pageHead({
     title: 'Разписание',
-    subtitle: 'Седмично разписание, смени и неучебни дни',
-    context: `<span class="wk-tag">Часове <b>${slots.rows.length}</b></span><span class="wk-tag">Смени <b>${shifts.rows.length}</b></span><span class="wk-tag">Неучебни дни <b>${days.rows.length}</b></span>`,
-    actions: canWrite ? btn('Ново разписание', { iconName: 'plus', tone: 'primary', attrs: 'data-a="slot-new"' }) : '',
+    subtitle: 'Седмично разписание, смени, неучебни дни и хорариуми',
+    context: `<span class="wk-tag">Паралелка <b>${esc(classes.rows.find((c) => c.id === classId)?.name || '—')}</b></span>
+      <span class="wk-tag">Часове <b>${classSlots.length}</b></span><span class="wk-tag">Смени <b>${shifts.rows.length}</b></span>`,
+    actions: `${selectBox('wk-sched-class', classes.rows.map((c) => ({ id: c.id, name: c.name || `${c.grade}${c.letter}` })), classId, 'Паралелка')}
+      ${writable ? btn('Редактирай седмично разписание', { iconName: 'grid', tone: 'primary', attrs: 'data-a="week-edit"' }) : ''}`,
   })}
-  ${tabs([{ key: 'week', label: 'Седмично разписание' }, { key: 'shifts', label: 'Смени' }, { key: 'days', label: 'Неучебни дни' }], 'week')}
+  ${tabs([
+    { key: 'week', label: 'Седмично разписание' },
+    { key: 'hours', label: 'Хорариуми' },
+    { key: 'shifts', label: 'Смени' },
+    { key: 'days', label: 'Неучебни дни' },
+  ], 'week')}
   <div id="wk-body"></div>`;
 
   const body = $('#wk-body', view);
   const week = () => card({
     title: 'Седмично разписание',
-    subtitle: 'Всеки час съдържа предмет, учител и кабинет.',
+    subtitle: 'Всеки час съдържа предмет, учител и място на провеждане.',
     body: `<div class="wk-table-wrap"><table class="wk-table">
       <thead><tr><th>Час</th>${daysNames.slice(1).map((d) => `<th>${d}</th>`).join('')}</tr></thead>
-      <tbody>${gridRows.map((r) => `<tr><td><b>${r.n}</b></td>${r.cells.map((cell) => `<td>${cell.map((s) => `<div class="s">${esc(s.subject_name || '—')}</div>
-        <div class="t">${esc(s.class_name || '')} · ${esc(s.teacher_name || '—')}${s.room ? ' · ' + esc(s.room) : ''}</div>`).join('') || '<span class="wk-muted">—</span>'}</td>`).join('')}</tr>`).join('')}</tbody>
+      <tbody>${Array.from({ length: periods }, (_, i) => i + 1).map((n) => `<tr><td><b>${n}</b></td>
+        ${daysNames.slice(1).map((_, di) => {
+          const cell = classSlots.filter((s) => s.period_no === n && s.day_of_week === di + 1);
+          return `<td>${cell.map((s) => `<div class="s">${esc(s.subject_name || '—')}${s.kind === 'лекторски' ? ' <span class="wk-badge warn">лекторски</span>' : ''}</div>
+            <div class="t">${esc(s.teacher_name || '—')}${s.room ? ' · ' + esc(s.room) : ''}</div>`).join('') || '<span class="wk-muted">—</span>'}</td>`;
+        }).join('')}</tr>`).join('')}</tbody>
     </table></div>`,
+  });
+  const hoursView = () => card({
+    title: 'Хорариуми',
+    subtitle: `Разпределение на учителите по предмети · ${hours.weeks} учебни седмици`,
+    body: `${note('Часовете се изчисляват от седмичното разписание. Годишният хорариум = седмични часове × 34.', 'info')}
+      ${dataTable({
+        columns: [
+          { key: 'teacher', label: 'Учител', render: (h) => esc(h.teacher_name) },
+          { key: 'subject', label: 'Предмет', render: (h) => esc(h.subject_name) },
+          { key: 'classes', label: 'Паралелки', cls: 'num', render: (h) => h.classes },
+          { key: 'weekly', label: 'Седмични часове', cls: 'num', render: (h) => h.weekly_hours },
+          { key: 'annual', label: 'Годишни часове', cls: 'num', render: (h) => h.annual_hours },
+        ],
+        rows: hours.rows, empty: 'Няма разпределени учители по предмети.',
+      })}`,
   });
   const shiftTable = () => card({
     title: 'Смени',
@@ -400,29 +476,62 @@ export async function renderScheduleWorkspace(view, state) {
       rows: days.rows, empty: 'Няма неучебни дни.',
     }),
   });
+  const sections = { week, hours: hoursView, shifts: shiftTable, days: daysTable };
   body.innerHTML = week();
-  wireTabs(view, (key) => { body.innerHTML = key === 'shifts' ? shiftTable() : key === 'days' ? daysTable() : week(); });
+  wireTabs(view, (key) => { body.innerHTML = (sections[key] || week)(); });
+
+  $('#wk-sched-class', view)?.addEventListener('change', (e) => {
+    location.hash = `#/r/schedule?class=${e.target.value}`;
+  });
 
   view.onclick = (e) => {
-    if (!e.target.closest('[data-a="slot-new"]')) return;
+    if (e.target.closest('[data-a="week-edit"]')) openWeekEditor();
+  };
+
+  function openWeekEditor() {
+    const cell = (d, p) => {
+      const current = classSlots.filter((s) => s.day_of_week === d && s.period_no === p);
+      return `<div class="wk-week-cell">${[0, 1].map((idx) => {
+        const s = current[idx];
+        return `<div class="wk-slot-row">
+          <select name="s-${d}-${p}-${idx}"><option value="">— без предмет —</option>${opts(subjects.rows, s?.subject_id || '')}</select>
+          <select name="t-${d}-${p}-${idx}"><option value="">— без учител —</option>${staffOpts(staff.rows, s?.teacher_id || '')}</select>
+          <input name="r-${d}-${p}-${idx}" value="${esc(s?.room || '')}" placeholder="Стая">
+        </div>`;
+      }).join('')}</div>`;
+    };
     modal({
-      title: 'Ново разписание',
-      body: `<div class="form-grid">
-        <label class="field"><span>Паралелка</span><select name="class_id">${opts(classes.rows, classes.rows[0]?.id)}</select></label>
-        <label class="field"><span>Предмет</span><select name="subject_id">${opts(subjects.rows, subjects.rows[0]?.id)}</select></label>
-        <label class="field"><span>Учител</span><select name="teacher_id"><option value="">—</option>${staffOpts(staff.rows)}</select></label>
-        <label class="field"><span>Ден</span><select name="day_of_week">${daysNames.slice(1).map((d, i) => `<option value="${i + 1}">${d}</option>`).join('')}</select></label>
-        <label class="field"><span>Час №</span><input type="number" name="period_no" value="1"></label>
-        <label class="field"><span>Кабинет</span><input name="room"></label>
-      </div>`,
-      onSubmit: async (v) => {
-        const y = (await api(q('academic_years'))).rows[0];
-        await api('/schedule', { method: 'POST', body: { ...v, year_id: y?.id, class_id: Number(v.class_id), subject_id: Number(v.subject_id), teacher_id: v.teacher_id ? Number(v.teacher_id) : null, day_of_week: Number(v.day_of_week), period_no: Number(v.period_no), kind: 'редовен' } });
-        toast('Разписанието е запазено.', 'ok');
+      title: 'Седмично разписание',
+      wide: true,
+      body: `${note('За всеки час изберете предмет, учител и място на провеждане. Вторият ред позволява допълнителен предмет в същия час.', 'warn')}
+        <div class="wk-week-grid">
+          <div class="wk-week-head">Час</div>
+          ${daysNames.slice(1).map((d) => `<div class="wk-week-head">${d}</div>`).join('')}
+          ${Array.from({ length: periods }, (_, i) => i + 1).map((n) => `<div class="wk-week-head wk-center">${n}</div>
+            ${daysNames.slice(1).map((_, di) => cell(di + 1, n)).join('')}`).join('')}
+        </div>`,
+      submitText: 'Запази разписанието',
+      onSubmit: async (v, box) => {
+        const cells = [];
+        for (let d = 1; d <= 5; d += 1) {
+          for (let p = 1; p <= periods; p += 1) {
+            for (const idx of [0, 1]) {
+              const subjectId = box.querySelector(`[name="s-${d}-${p}-${idx}"]`)?.value;
+              if (!subjectId) continue;
+              cells.push({
+                day_of_week: d, period_no: p, subject_id: Number(subjectId),
+                teacher_id: box.querySelector(`[name="t-${d}-${p}-${idx}"]`)?.value || null,
+                room: box.querySelector(`[name="r-${d}-${p}-${idx}"]`)?.value || null,
+              });
+            }
+          }
+        }
+        await api('/schedule/week', { method: 'POST', body: { class_id: classId, cells } });
+        toast(`Разписанието е запазено (${cells.length} часа).`, 'ok');
         renderScheduleWorkspace(view, state);
       },
     });
-  };
+  }
 }
 
 // =============================================================== ПРОВЕРКА НА ДНЕВНИЦИТЕ

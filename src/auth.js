@@ -107,6 +107,11 @@ function loadUser(req, res, next) {
     db.prepare('DELETE FROM sessions WHERE token = ?').run(token);
     return next();
   }
+  // допълнителните роли на потребителя (основната остава в users.role)
+  row.roles = [
+    row.role,
+    ...db.prepare('SELECT role FROM user_roles WHERE user_id = ? AND role <> ?').all(row.id, row.role).map((r) => r.role),
+  ];
   req.user = row;
   next();
 }
@@ -132,10 +137,23 @@ function can(role, resource, action = 'read') {
   return list.includes('*') || list.includes(role);
 }
 
+/** Правата се обединяват от всички роли на потребителя. */
+function canAny(user, resource, action = 'read') {
+  if (!user) return false;
+  const roles = user.roles && user.roles.length ? user.roles : [user.role];
+  return roles.some((role) => can(role, resource, action));
+}
+
+function hasAnyRole(user, roles) {
+  if (!user) return false;
+  const own = user.roles && user.roles.length ? user.roles : [user.role];
+  return roles.some((r) => own.includes(r));
+}
+
 function requirePermission(resource, action = 'read') {
   return (req, res, next) => {
     if (!req.user) return res.status(401).json({ error: 'Изисква се вход в системата.' });
-    if (!can(req.user.role, resource, action)) {
+    if (!canAny(req.user, resource, action)) {
       return res.status(403).json({ error: 'Нямате права за тази операция.' });
     }
     next();
@@ -145,7 +163,7 @@ function requirePermission(resource, action = 'read') {
 function requireRole(...roles) {
   return (req, res, next) => {
     if (!req.user) return res.status(401).json({ error: 'Изисква се вход в системата.' });
-    if (!roles.includes(req.user.role)) {
+    if (!hasAnyRole(req.user, roles)) {
       return res.status(403).json({ error: 'Нямате права за тази операция.' });
     }
     next();
@@ -165,6 +183,10 @@ function login(req, res) {
   );
   if (!ok) return res.status(401).json({ error: 'Невалидно потребителско име или парола.' });
   const { token, expires } = createSession(user.id, req);
+  user.roles = [
+    user.role,
+    ...db.prepare('SELECT role FROM user_roles WHERE user_id = ? AND role <> ?').all(user.id, user.role).map((r) => r.role),
+  ];
   db.prepare("UPDATE users SET last_login_at = datetime('now','localtime') WHERE id = ?").run(user.id);
   setSessionCookie(res, token, expires);
   db.prepare('INSERT INTO audit_log (user_id, username, action, entity, entity_id, details) VALUES (?,?,?,?,?,?)').run(
@@ -181,19 +203,19 @@ function logout(req, res) {
 }
 
 function publicUser(u) {
+  const roles = u.roles && u.roles.length ? u.roles : [u.role];
   return {
     id: u.id,
     username: u.username,
     full_name: u.full_name,
     email: u.email,
     role: u.role,
+    roles,
     staff_id: u.staff_id,
     student_id: u.student_id,
     parent_id: u.parent_id,
-    permissions: Object.keys(PERMISSIONS).filter(
-      (r) => can(u.role, r, 'read') || can(u.role, r, 'write')
-    ),
-    can_write: Object.keys(PERMISSIONS).filter((r) => can(u.role, r, 'write')),
+    permissions: Object.keys(PERMISSIONS).filter((r) => roles.some((role) => can(role, r, 'read') || can(role, r, 'write'))),
+    can_write: Object.keys(PERMISSIONS).filter((r) => roles.some((role) => can(role, r, 'write'))),
   };
 }
 
@@ -202,6 +224,8 @@ module.exports = {
   verifyPassword,
   loadUser,
   sessionToken,
+  canAny,
+  hasAnyRole,
   requireAuth,
   requirePermission,
   requireRole,

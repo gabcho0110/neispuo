@@ -228,8 +228,14 @@ export function modal({ title, body, submitText = 'Запази', cancelText = '
 
   const collect = () => {
     const out = {};
-    box.querySelectorAll('input[name], select[name], textarea[name]').forEach((inp) => {
-      if (inp.type === 'checkbox') out[inp.name] = inp.checked;
+    const fields = Array.from(box.querySelectorAll('input[name], select[name], textarea[name]'));
+    const counts = {};
+    fields.forEach((i) => { counts[i.name] = (counts[i.name] || 0) + 1; });
+    fields.forEach((inp) => {
+      if (inp.type === 'checkbox' && counts[inp.name] > 1) {
+        if (!Array.isArray(out[inp.name])) out[inp.name] = [];
+        if (inp.checked) out[inp.name].push(inp.value);
+      } else if (inp.type === 'checkbox') out[inp.name] = inp.checked;
       else if (inp.type === 'number') out[inp.name] = inp.value === '' ? null : Number(inp.value);
       else out[inp.name] = inp.value;
     });

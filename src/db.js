@@ -111,6 +111,14 @@ CREATE TABLE IF NOT EXISTS users (
   last_login_at TEXT
 );
 
+-- Един потребител може да изпълнява няколко роли едновременно
+-- (например учител + класен ръководител + администратор на дневник).
+CREATE TABLE IF NOT EXISTS user_roles (
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  role TEXT NOT NULL,
+  PRIMARY KEY (user_id, role)
+);
+
 CREATE TABLE IF NOT EXISTS sessions (
   token TEXT PRIMARY KEY,
   user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -294,7 +302,7 @@ CREATE TABLE IF NOT EXISTS schedule_slots (
   kind TEXT DEFAULT 'редовен',     -- редовен | лекторски | ИУП
   valid_from TEXT,
   valid_to TEXT,
-  UNIQUE(year_id, class_id, day_of_week, period_no, term_id)
+  UNIQUE(year_id, class_id, day_of_week, period_no, term_id, subject_id)
 );
 
 CREATE TABLE IF NOT EXISTS teacher_absences (
@@ -735,8 +743,40 @@ CREATE INDEX IF NOT EXISTS idx_docs_kind ON documents(kind, date);
 CREATE INDEX IF NOT EXISTS idx_schedule_class ON schedule_slots(class_id, day_of_week, period_no);
 `;
 
+// Повече от един предмет в един час е възможен („+“ в седмичното разписание).
+// Старите бази имаха уникалност само по ден/час – обновяваме я с предмет.
+function migrateScheduleSlots() {
+  const row = db.prepare("SELECT sql FROM sqlite_master WHERE type='table' AND name='schedule_slots'").get();
+  if (!row || /UNIQUE\s*\([^)]*subject_id/i.test(row.sql || '')) return;
+  db.pragma('foreign_keys = OFF');
+  db.exec(`
+    CREATE TABLE schedule_slots_new (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      year_id INTEGER NOT NULL REFERENCES academic_years(id) ON DELETE CASCADE,
+      term_id INTEGER REFERENCES terms(id) ON DELETE SET NULL,
+      class_id INTEGER REFERENCES classes(id) ON DELETE CASCADE,
+      group_id INTEGER REFERENCES groups(id) ON DELETE CASCADE,
+      subject_id INTEGER REFERENCES subjects(id) ON DELETE SET NULL,
+      teacher_id INTEGER REFERENCES staff(id) ON DELETE SET NULL,
+      day_of_week INTEGER NOT NULL,
+      period_no INTEGER NOT NULL,
+      room TEXT,
+      kind TEXT DEFAULT 'редовен',
+      valid_from TEXT,
+      valid_to TEXT,
+      UNIQUE(year_id, class_id, day_of_week, period_no, term_id, subject_id)
+    );
+    INSERT INTO schedule_slots_new SELECT * FROM schedule_slots;
+    DROP TABLE schedule_slots;
+    ALTER TABLE schedule_slots_new RENAME TO schedule_slots;
+    CREATE INDEX IF NOT EXISTS idx_schedule_class ON schedule_slots(class_id, day_of_week, period_no);
+  `);
+  db.pragma('foreign_keys = ON');
+}
+
 function init() {
   db.exec(SCHEMA);
+  migrateScheduleSlots();
 }
 
 function audit(req, action, entity, entityId, details) {

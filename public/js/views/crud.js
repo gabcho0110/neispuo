@@ -32,7 +32,7 @@ async function refOptions(resourceKey) {
 function fieldHtml(fld, value, options) {
   const req = fld.required ? 'required' : '';
   const help = fld.help ? `<span class="hint">${esc(fld.help)}</span>` : '';
-  const span = fld.span === 2 || fld.type === 'textarea' ? 'span-2' : '';
+  const span = fld.span === 2 || fld.type === 'textarea' || fld.type === 'multi' ? 'span-2' : '';
   const val = value === null || value === undefined ? '' : value;
   let input = '';
 
@@ -55,6 +55,12 @@ function fieldHtml(fld, value, options) {
   } else if (fld.type === 'checkbox') {
     input = `<label style="display:flex;align-items:center;gap:8px;padding-top:6px">
       <input type="checkbox" name="${fld.key}" ${Number(val) ? 'checked' : ''}> <span class="muted">да</span></label>`;
+  } else if (fld.type === 'multi') {
+    const chosen = Array.isArray(val) ? val : String(val || '').split(',').map((x) => x.trim()).filter(Boolean);
+    input = `<div class="wk-inline" style="gap:12px;flex-wrap:wrap;padding-top:5px">${(fld.options || [])
+      .map((o) => `<label style="display:inline-flex;align-items:center;gap:4px;font-weight:500">
+        <input type="checkbox" name="${fld.key}" value="${esc(o)}" ${chosen.includes(o) ? 'checked' : ''}> ${esc(o)}</label>`)
+      .join('')}</div>`;
   } else {
     const type = fld.type === 'password' ? 'password' : fld.type === 'number' ? 'number' : fld.type === 'date' ? 'date' : fld.type === 'time' ? 'time' : 'text';
     input = `<input type="${type}" name="${fld.key}" value="${esc(val)}" ${req} ${fld.type === 'number' ? 'step="any"' : ''}>`;
