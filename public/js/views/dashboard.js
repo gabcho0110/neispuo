@@ -1,4 +1,4 @@
-import { api, esc, icon, toast, fmtDate, fmtValue, $ } from '../core.js';
+import { api, apiUrl, esc, icon, toast, fmtDate, fmtValue, $ } from '../core.js';
 
 const canWrite = (state, key) => state.user.can_write.includes(key);
 
@@ -28,6 +28,7 @@ export async function renderDashboard(view, state) {
         <span class="badge info" style="padding:6px 12px">${esc(d.year ? d.year.name : '—')}</span>
         <a class="btn" href="#/r/students">${icon('users')} Ученици</a>
         ${state.user.permissions.includes('obrazec1') ? `<a class="btn" href="#/obrazec1">${icon('clipboard')} Образец № 1</a>` : ''}
+        ${state.user.role === 'sysadmin' ? `<a class="btn" href="${apiUrl('/admin/backup')}" title="Изтегля пълно копие на базата">${icon('download')} Резервно копие</a>` : ''}
       </div>
     </div>
 

@@ -906,6 +906,23 @@ router.post('/admin/purge-demo', auth.requireRole('director', 'sysadmin'), (req,
   res.json({ ok: true, removed_students: students.length, removed_staff: staff.length });
 });
 
+// Пълно резервно копие на базата – само системен администратор.
+// Важно при хостинг без постоянен диск: копието се изтегля и се пази локално.
+router.get('/admin/backup', auth.requireRole('sysadmin'), async (req, res) => {
+  const os = require('os');
+  const path = require('path');
+  const target = path.join(os.tmpdir(), `neispuo-backup-${Date.now()}.db`);
+  const name = `neispuo-${today()}.db`;
+  try {
+    await db.backup(target);
+    audit(req, 'export', 'database', null, { file: name });
+    res.download(target, name);
+  } catch (e) {
+    console.error('backup failed', e);
+    res.status(500).json({ error: 'Резервното копие не може да бъде създадено.' });
+  }
+});
+
 router.get('/audit', auth.requirePermission('audit_log'), (req, res) => {
   const rows = db.prepare('SELECT * FROM audit_log ORDER BY id DESC LIMIT 300').all();
   res.json(rows);
