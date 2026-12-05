@@ -4,6 +4,7 @@ import { renderDashboard, renderControl, renderInstitution, renderYear } from '.
 import { renderJournal } from './views/journal.js';
 import { renderObrazec1, renderReports, renderPortal } from './views/reports.js';
 import { renderJournalCheck } from './views/school.js';
+import { renderMessages } from './views/messages.js';
 
 export const state = {
   user: null,
@@ -25,6 +26,7 @@ const CUSTOM_PAGES = [
   { key: 'journal', label: 'Дневник', icon: 'book', group: 'Дневник', perm: 'lessons', first: true },
   { key: 'journalcheck', label: 'Проверка на дневници', icon: 'shield', group: 'Дневник', perm: 'control' },
   { key: 'reports', label: 'Справки и статистика', icon: 'activity', group: 'Справки', perm: 'reports', first: true },
+  { key: 'messages', label: 'Съобщения', icon: 'mail', group: 'Администрация', perm: 'messages' },
 ];
 
 const GROUP_ORDER = [
@@ -44,6 +46,7 @@ const VIEWS = {
   journalcheck: renderJournalCheck,
   reports: renderReports,
   portal: renderPortal,
+  messages: renderMessages,
   student: renderStudent,
 };
 
@@ -157,6 +160,8 @@ function renderSidebar() {
   if (journalAllowed && !groups.has('Дневник')) groups.set('Дневник', []);
 
   state.meta.forEach((r) => {
+    // „Съобщения“ е собствен изглед (поща), а не плосък регистър
+    if (r.key === 'messages') return;
     add(r.group || 'Друго', { key: r.key, label: r.label, icon: r.icon || 'list', group: r.group, restricted: r.restricted });
   });
 
@@ -275,6 +280,11 @@ function parseHash() {
   if (!parts.length) return { type: 'custom', key: 'dashboard' };
   if (parts[0] === 'r') return { type: 'resource', key: parts[1] };
   if (parts[0] === 'student') return { type: 'custom', key: 'student', id: parts[1] };
+  if (parts[0] === 'messages') {
+    if (parts[1] === 'new') return { type: 'custom', key: 'messages', sub: 'new' };
+    if (parts[1] === 't' && parts[2]) return { type: 'custom', key: 'messages', sub: 'thread', id: parts[2] };
+    return { type: 'custom', key: 'messages' };
+  }
   return { type: 'custom', key: parts[0] };
 }
 
@@ -299,7 +309,7 @@ async function route() {
         if (!can(CUSTOM_PAGES.find((p) => p.key === route.key)?.perm || route.key)) {
           return (view.innerHTML = emptyState('Няма достъп', 'Профилът Ви не разполага с права за този раздел.'));
         }
-        await fn(view, state);
+        await fn(view, state, route);
       }
     }
   } catch (e) {

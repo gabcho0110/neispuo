@@ -105,7 +105,7 @@ const PERMISSIONS = {
   ticket_messages: { read: ALL_STAFF, write: ALL_STAFF },
   faq: { read: ALL_STAFF, write: DIR_SYS },
   system_notices: { read: ALL_STAFF, write: DIR_SYS },
-  messages: { read: ALL_STAFF, write: ALL_STAFF },
+  messages: { read: [...ALL_STAFF, 'student', 'parent'], write: [...ALL_STAFF, 'student', 'parent'] },
   physical_areas: { read: ALL_STAFF, write: ['director', 'deputy_admin'] },
   textbooks: { read: ALL_STAFF, write: ['director', 'deputy_academic'] },
   professions: { read: ALL_STAFF, write: ['director', 'deputy_academic'] },
