@@ -733,57 +733,6 @@ CREATE TABLE IF NOT EXISTS system_notices (
   active INTEGER DEFAULT 1
 );
 
--- ------------------------------------------------------------
--- 13а. СЪОБЩЕНИЯ – поща с дискусии (теми)
--- Всяко съобщение е тема (дискусия) с участници и отговори.
--- Флаговете „забранени отговори“ и „скрити участници“ се задават от
--- създателя на темата; създателят пише и когато отговорите са забранени.
--- ------------------------------------------------------------
-CREATE TABLE IF NOT EXISTS msg_threads (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
-  subject TEXT,
-  created_by INTEGER REFERENCES users(id) ON DELETE SET NULL,
-  created_at TEXT DEFAULT (datetime('now','localtime')),
-  last_at TEXT DEFAULT (datetime('now','localtime')),
-  last_user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
-  locked INTEGER DEFAULT 0,             -- забранени отговори
-  hide_participants INTEGER DEFAULT 0,  -- скрити участници
-  deleted INTEGER DEFAULT 0
-);
-
-CREATE TABLE IF NOT EXISTS msg_participants (
-  thread_id INTEGER NOT NULL REFERENCES msg_threads(id) ON DELETE CASCADE,
-  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-  role TEXT DEFAULT 'member',           -- creator | member
-  joined_at TEXT DEFAULT (datetime('now','localtime')),
-  last_read_at TEXT,
-  archived INTEGER DEFAULT 0,
-  important INTEGER DEFAULT 0,          -- „маркирай като червена“ (за този участник)
-  folder_id INTEGER,
-  PRIMARY KEY (thread_id, user_id)
-);
-
-CREATE TABLE IF NOT EXISTS msg_messages (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
-  thread_id INTEGER NOT NULL REFERENCES msg_threads(id) ON DELETE CASCADE,
-  user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
-  body TEXT NOT NULL,
-  created_at TEXT DEFAULT (datetime('now','localtime'))
-);
-
-CREATE TABLE IF NOT EXISTS msg_folders (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
-  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-  name TEXT NOT NULL,
-  color TEXT,
-  sort INTEGER DEFAULT 0
-);
-
-CREATE INDEX IF NOT EXISTS idx_msg_part_user ON msg_participants(user_id);
-CREATE INDEX IF NOT EXISTS idx_msg_part_thread ON msg_participants(thread_id);
-CREATE INDEX IF NOT EXISTS idx_msg_msg_thread ON msg_messages(thread_id);
-CREATE INDEX IF NOT EXISTS idx_msg_thread_last ON msg_threads(last_at);
-
 -- ============================================================
 -- МОДУЛИ ПО ОФИЦИАЛНИТЕ ВИДЕА НА МОН
 -- ============================================================
@@ -936,43 +885,11 @@ function migrateStudentStatuses() {
     .run();
 }
 
-// Старите плоски съобщения (таблица `messages`) се прехвърлят еднократно
-// в новата поща – всяко става тема с двама участници.
-function migrateMessagesToThreads() {
-  const hasOld = db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='messages'").get();
-  if (!hasOld) return;
-  const already = db.prepare('SELECT COUNT(*) c FROM msg_threads').get().c;
-  if (already > 0) return;
-  const rows = db.prepare('SELECT * FROM messages ORDER BY id').all();
-  if (!rows.length) return;
-
-  const insThread = db.prepare(
-    'INSERT INTO msg_threads (subject, created_by, created_at, last_at, last_user_id) VALUES (?,?,?,?,?)'
-  );
-  const insPart = db.prepare(
-    "INSERT OR IGNORE INTO msg_participants (thread_id, user_id, role, joined_at, last_read_at) VALUES (?,?,?,?,?)"
-  );
-  const insMsg = db.prepare('INSERT INTO msg_messages (thread_id, user_id, body, created_at) VALUES (?,?,?,?)');
-
-  const tx = db.transaction(() => {
-    rows.forEach((m) => {
-      const at = m.sent_at || new Date().toISOString().slice(0, 19).replace('T', ' ');
-      const info = insThread.run(m.subject || '(без тема)', m.from_user_id, at, at, m.from_user_id);
-      const id = info.lastInsertRowid;
-      if (m.from_user_id) insPart.run(id, m.from_user_id, 'creator', at, m.read_at || at);
-      if (m.to_user_id && m.to_user_id !== m.from_user_id) insPart.run(id, m.to_user_id, 'member', at, m.read_at || null);
-      insMsg.run(id, m.from_user_id, m.body || '', at);
-    });
-  });
-  tx();
-}
-
 function init() {
   db.exec(SCHEMA);
   migrateScheduleSlots();
   migrateClassProfessionFields();
   migrateStudentStatuses();
-  migrateMessagesToThreads();
 }
 
 function audit(req, action, entity, entityId, details) {
