@@ -5,6 +5,7 @@ const express = require('express');
 const { init, db, DB_FILE } = require('./src/db');
 const auth = require('./src/auth');
 const api = require('./src/api');
+const messaging = require('./src/messaging');
 const crud = require('./src/crud');
 
 const app = express();
@@ -59,6 +60,7 @@ app.use((req, res, next) => {
 });
 
 app.use('/api', api);
+app.use('/api', messaging);
 app.use('/api', crud);
 
 app.use(express.static(path.join(__dirname, 'public'), { extensions: ['html'] }));
